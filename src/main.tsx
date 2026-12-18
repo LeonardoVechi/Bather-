@@ -1,0 +1,294 @@
+import React, { useEffect, useRef, useState } from "react";
+import { createRoot } from "react-dom/client";
+import {
+  Building2,
+  MapPin,
+  Map,
+  Keyboard,
+  Minus,
+  Plus,
+  Maximize,
+  Minimize,
+  X,
+  ChevronDown,
+  Check,
+  Navigation,
+  Tag,
+  UserRound,
+  Armchair,
+  MousePointer2,
+  Settings2,
+  LocateFixed,
+  ArrowRight,
+} from "lucide-react";
+import "@fontsource-variable/inter";
+import "./style.css";
+import { start, type Options } from "./game";
+import { rooms } from "./map";
+import { avatar } from "./art";
+const colors = [
+  "#36d9ba",
+  "#9784ff",
+  "#ff8749",
+  "#f25882",
+  "#439aff",
+  "#ffc84a",
+];
+function App() {
+  const mount = useRef<HTMLDivElement>(null);
+  const [name, setName] = useState(localStorage.batherName || "Você"),
+    [tone, setTone] = useState(localStorage.batherColor || colors[0]);
+  const [room, setRoom] = useState(3),
+    [sit, setSit] = useState(false),
+    [panel, setPanel] = useState(""),
+    [zoom, setZoom] = useState(100),
+    [labels, setLabels] = useState(true),
+    [full, setFull] = useState(false);
+  const settings = useRef<Options>({
+    tone,
+    labels,
+    paused: false,
+    zoom: 1,
+    go: null,
+  });
+  const dialog = useRef<HTMLDialogElement>(null);
+  useEffect(
+    () =>
+      start(mount.current!, settings.current, (i, s) => {
+        setRoom(i);
+        setSit(s);
+      }),
+    [],
+  );
+  useEffect(() => {
+    Object.assign(settings.current, {
+      tone,
+      labels,
+      paused: !!panel,
+      zoom: zoom / 100,
+    });
+    if (panel) dialog.current?.showModal();
+    else dialog.current?.close();
+  }, [panel, tone, zoom, labels]);
+  useEffect(() => {
+    function change() {
+      setFull(!!document.fullscreenElement);
+    }
+    document.addEventListener("fullscreenchange", change);
+    return () => document.removeEventListener("fullscreenchange", change);
+  }, []);
+  const travel = (i: number) => {
+    settings.current.go = i;
+    setPanel("");
+  };
+  const portrait = avatar(tone).toDataURL();
+  return (
+    <>
+      <header>
+        <div className="logo">
+          <svg viewBox="0 0 32 32" width="34" fill="currentColor">
+            <path
+              fillRule="evenodd"
+              d="M3 2h19v3h4v4h2v5h-4v4h4v8h-4v4H3zM11 8v5h9V8zm0 11v5h10v-5z"
+            />
+          </svg>
+          Bather
+        </div>
+        <span className="divider" />
+        <div className="company">
+          <Building2 size={18} />
+          MedSafe
+        </div>
+        <span className="status">
+          <i />
+          Modo local
+        </span>
+        <button title="Configurações" onClick={() => setPanel("Configurações")}>
+          <Settings2 />
+        </button>
+        <button
+          title={full ? "Sair da tela cheia" : "Tela cheia"}
+          onClick={() =>
+            full
+              ? document.exitFullscreen()
+              : document.documentElement.requestFullscreen()
+          }
+        >
+          {full ? <Minimize /> : <Maximize />}
+        </button>
+      </header>
+      <main>
+        <div id="map" ref={mount} />
+        {rooms.map(([n], i) => (
+          <button key={n} className="place" hidden onClick={() => travel(i)}>
+            {n}
+          </button>
+        ))}
+        <div id="tag">
+          <i />
+          {name}
+        </div>
+        {sit && (
+          <aside>
+            <Armchair size={16} /> E para levantar
+          </aside>
+        )}
+      </main>
+      <footer>
+        <button
+          className="profile"
+          title="Editar personagem"
+          onClick={() => setPanel("Meu personagem")}
+        >
+          <img src={portrait} />
+          <span>
+            {name}
+            <small>{sit ? "Sentado" : "Disponível"}</small>
+          </span>
+          <ChevronDown size={15} />
+        </button>
+        <div className="dock">
+          <button
+            className="current"
+            title="Ir para um ambiente"
+            onClick={() => setPanel("Ambientes")}
+          >
+            <MapPin />
+            {rooms[room][0]}
+            <ChevronDown size={15} />
+          </button>
+          <button title="Ambientes" onClick={() => setPanel("Ambientes")}>
+            <Map />
+            <span>Ambientes</span>
+          </button>
+          <button title="Controles" onClick={() => setPanel("Controles")}>
+            <Keyboard />
+            <span>Controles</span>
+          </button>
+        </div>
+        <div className="zoom">
+          <button
+            title="Diminuir zoom"
+            disabled={zoom <= 100}
+            onClick={() => setZoom(zoom - 25)}
+          >
+            <Minus />
+          </button>
+          <button title="Restaurar zoom" onClick={() => setZoom(100)}>
+            {zoom}%
+          </button>
+          <button
+            title="Aumentar zoom"
+            disabled={zoom >= 250}
+            onClick={() => setZoom(zoom + 25)}
+          >
+            <Plus />
+          </button>
+        </div>
+      </footer>
+      <dialog
+        ref={dialog}
+        onCancel={() => setPanel("")}
+        onClick={(e) => {
+          if (e.target === dialog.current) setPanel("");
+        }}
+      >
+        <article>
+          <h2>
+            {panel}
+            <button title="Fechar" onClick={() => setPanel("")}>
+              <X />
+            </button>
+          </h2>
+          {panel === "Ambientes" && (
+            <>
+              <p>Escolha um destino para caminhar até lá.</p>
+              {rooms.map(([n], i) => (
+                <button key={n} className="row" onClick={() => travel(i)}>
+                  {room === i ? <LocateFixed /> : <Navigation />}
+                  {n}
+                  <ArrowRight />
+                </button>
+              ))}
+            </>
+          )}
+          {panel === "Controles" && (
+            <>
+              <p>
+                <Keyboard /> WASD ou setas para andar
+              </p>
+              <p>
+                <MousePointer2 /> Clique no piso para caminhar
+              </p>
+              <p>
+                <Armchair /> Clique na cadeira para sentar. Use E para levantar
+                ou sentar de novo.
+              </p>
+              <p>
+                <Map /> Ambientes traça uma rota até a sala.
+              </p>
+              <p>
+                <UserRound /> Clique no avatar para editar seu perfil.
+              </p>
+            </>
+          )}
+          {panel === "Configurações" && (
+            <>
+              <button className="row" onClick={() => setLabels(!labels)}>
+                <Tag />
+                Nomes dos ambientes <b>{labels ? "Visíveis" : "Ocultos"}</b>
+              </button>
+              <button
+                className="row"
+                onClick={() => setPanel("Meu personagem")}
+              >
+                <UserRound />
+                Meu personagem
+                <ArrowRight />
+              </button>
+              <p>Bather 0.1.2 · Sessão local individual</p>
+            </>
+          )}
+          {panel === "Meu personagem" && (
+            <form
+              onSubmit={(e) => {
+                e.preventDefault();
+                const n =
+                  String(new FormData(e.currentTarget).get("nome")).trim() ||
+                  "Você";
+                localStorage.batherName = n;
+                setName(n);
+                setPanel("");
+              }}
+            >
+              <img className="big" src={portrait} />
+              <label>
+                Nome de exibição
+                <input name="nome" maxLength={16} defaultValue={name} />
+              </label>
+              Cor da roupa
+              <div className="colors">
+                {colors.map((s, i) => (
+                  <button
+                    type="button"
+                    key={s}
+                    aria-label={"Cor " + (i + 1)}
+                    style={{ background: s }}
+                    onClick={() => {
+                      setTone(s);
+                      localStorage.batherColor = s;
+                    }}
+                  >
+                    {tone === s && <Check />}
+                  </button>
+                ))}
+              </div>
+              <button className="save">Concluir</button>
+            </form>
+          )}
+        </article>
+      </dialog>
+    </>
+  );
+}
+createRoot(document.getElementById("root")!).render(<App />);

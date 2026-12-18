@@ -1,0 +1,18 @@
+# Bather 0.1.2 • protótipo individual
+
+Abra dist/index.html no Chrome ou Edge. O arquivo contém o aplicativo compilado e funciona sem servidor ou internet. Para reconstruir a partir do código, instale Node 24 e use npm ci, npm test e npm run build. Para editar com recarga automática execute npm run dev.
+
+## Teste rápido
+
+1. Ande com WASD ou setas e tente atravessar uma mesa. O avatar deve parar antes dela.
+2. Clique em Sala de reunião. A rota pontilhada deve passar pela porta.
+3. Clique em uma cadeira para sentar. Use E para levantar e sente novamente.
+4. Teste o zoom e o painel Ambientes. Clique no percentual para voltar à escala inicial.
+5. Edite o nome e a roupa pelo avatar. Reabra o mesmo arquivo no mesmo navegador para conferir a persistência local.
+
+## Estado do roteiro
+
+- Base local com Git, Vite, TypeScript e testes. Sem servidor de aplicação ou esquema de banco. A fase de contas exigirá configurar o backend e um banco isolado.
+- Identidade original em tema escuro, sete ambientes, colisões, câmera e avatar. Tema claro e interação específica com mesas pendentes.
+- Próxima entrega prevista: contas individuais por convite e presença sincronizada. Ainda não há usuários remotos, chamadas ou chat.
+- Os relatórios anteriores são estimativas. Não há consumo de serviços de mídia nesta versão.
