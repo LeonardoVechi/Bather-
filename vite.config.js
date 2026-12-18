@@ -18,6 +18,13 @@ export default defineConfig({
         );
         await mkdir(folder, { recursive: true, mode: 0o700 });
         const auth = await openAuth(folder);
+        const { attachOffice } = await import("./server/office.mjs");
+        const stop = attachOffice(server.httpServer, auth.session);
+        const close = server.close.bind(server);
+        server.close = () => {
+          stop();
+          return close();
+        };
         if (auth.bootstrap)
           console.log(
             "\nBather • Código do primeiro administrador (uso único)\n" +

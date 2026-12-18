@@ -1,0 +1,137 @@
+import { WebSocketServer } from "ws";
+import { randomUUID } from "node:crypto";
+import { free, id, seats } from "../src/map.ts";
+
+export function move(p, q, now) {
+  if (!q || !Number.isInteger(q.x) || !Number.isInteger(q.y) || !free(q))
+    return false;
+  const dx = q.x - p.x,
+    dy = q.y - p.y;
+  if (dx || dy) {
+    if (Math.abs(dx) + Math.abs(dy) !== 1 || now < p.next - 65) return false;
+    p.next = Math.max(now, p.next) + 125;
+    p.dir = dy < 0 ? 3 : dy > 0 ? 0 : dx > 0 ? 1 : 2;
+    p.x = q.x;
+    p.y = q.y;
+  }
+  p.sit = seats.has(id(p)) && q.sit === true;
+  return true;
+}
+export function attachOffice(server, session) {
+  const hub = new WebSocketServer({ noServer: true, maxPayload: 256 });
+  const online = new Map();
+  let dirty = false;
+  function publish() {
+    if (!dirty) return;
+    dirty = false;
+    const msg = JSON.stringify({
+      players: Array.from(online.values(), (s) => s.player),
+    });
+    for (const s of online.values()) if (s.readyState === 1) s.send(msg);
+  }
+  function join(ws, user, cookie) {
+    const old = online.get(user.email);
+    const p = old?.player || {
+      uid: randomUUID(),
+      name: user.name,
+      tone: user.tone,
+      x: 24,
+      y: 16,
+      dir: 0,
+      sit: false,
+      next: 0,
+    };
+    if (!old) {
+      const taken = new Set(Array.from(online.values(), (s) => id(s.player)));
+      for (const y of [16, 13, 19, 12, 20, 11]) {
+        for (const x of [
+          24, 21, 27, 18, 30, 15, 33, 12, 36, 9, 39, 6, 42, 3, 45,
+        ]) {
+          if (free({ x, y }) && !taken.has(y * 48 + x)) {
+            p.x = x;
+            p.y = y;
+            break;
+          }
+        }
+        if (!taken.has(id(p))) break;
+      }
+    }
+    ws.player = p;
+    ws.alive = true;
+    online.set(user.email, ws);
+    old?.close(4001, "duplicate");
+    ws.on("error", () => ws.terminate());
+    ws.on("close", () => {
+      if (online.get(user.email) === ws) {
+        online.delete(user.email);
+        dirty = true;
+      }
+    });
+    ws.on("pong", () => {
+      ws.alive = true;
+    });
+    ws.refresh = async () => {
+      const current = await session(cookie);
+      if (!current) return ws.close(4003, "expired");
+      if (current.name !== p.name || current.tone !== p.tone) {
+        p.name = current.name;
+        p.tone = current.tone;
+        dirty = true;
+      }
+    };
+    ws.send(JSON.stringify({ self: p }));
+    dirty = true;
+    let since = 0,
+      count = 0;
+    ws.on("message", (raw) => {
+      if (online.get(user.email) !== ws) return;
+      const now = performance.now();
+      if (now - since > 1000) {
+        since = now;
+        count = 0;
+      }
+      if (++count > 30) return ws.close(4008);
+      let q;
+      try {
+        q = JSON.parse(raw.toString());
+      } catch {
+        return ws.close(4002);
+      }
+      if (move(p, q, now)) dirty = true;
+      else ws.send(JSON.stringify({ self: p }));
+    });
+  }
+  function upgrade(req, socket, head) {
+    if (req.url !== "/api/office") return;
+    const host = "127.0.0.1:" + req.socket.localPort;
+    if (req.headers.host !== host || req.headers.origin !== "http://" + host)
+      return socket.destroy();
+    const cookie = req.headers.cookie;
+    session(cookie)
+      .then((user) => {
+        if (!user || socket.destroyed) return socket.destroy();
+        hub.handleUpgrade(req, socket, head, (ws) => join(ws, user, cookie));
+      })
+      .catch(() => socket.destroy());
+  }
+  server.on("upgrade", upgrade);
+  const tick = setInterval(publish, 100);
+  const refresh = setInterval(() => {
+    for (const s of online.values()) s.refresh().catch(() => s.terminate());
+  }, 2000);
+  const ping = setInterval(() => {
+    for (const s of online.values()) {
+      if (!s.alive) s.terminate();
+      else {
+        s.alive = false;
+        s.ping();
+      }
+    }
+  }, 10000);
+  return () => {
+    server.off("upgrade", upgrade);
+    for (const t of [tick, refresh, ping]) clearInterval(t);
+    for (const s of hub.clients) s.terminate();
+    hub.close();
+  };
+}

@@ -36,6 +36,7 @@ const colors = [
   "#ffc84a",
 ];
 function App({ member }: { member: Member | null }) {
+  const [online, setOnline] = useState("Conectando…");
   const [error, setError] = useState("");
   async function exit(all = false) {
     try {
@@ -68,10 +69,15 @@ function App({ member }: { member: Member | null }) {
   const dialog = useRef<HTMLDialogElement>(null);
   useEffect(
     () =>
-      start(mount.current!, settings.current, (i, s) => {
-        setRoom(i);
-        setSit(s);
-      }),
+      start(
+        mount.current!,
+        settings.current,
+        (i, s) => {
+          setRoom(i);
+          setSit(s);
+        },
+        member ? setOnline : undefined,
+      ),
     [],
   );
   useEffect(() => {
@@ -115,11 +121,7 @@ function App({ member }: { member: Member | null }) {
         </div>
         <span className="status">
           <i />
-          {member
-            ? member.admin
-              ? "Administrador"
-              : "Colaborador"
-            : "Modo local"}
+          {member ? online : "Modo local"}
         </span>
         <button title="Configurações" onClick={() => setPanel("Configurações")}>
           <Settings2 />
@@ -284,7 +286,14 @@ function App({ member }: { member: Member | null }) {
                   </button>
                 </>
               )}
-              <p>Bather 0.2.0 · Sessão local individual</p>
+              <p>
+                Bather 0.2.1 ·{" "}
+                {member
+                  ? member.admin
+                    ? "Administrador"
+                    : "Colaborador"
+                  : "Demonstração individual"}
+              </p>
             </>
           )}
           {panel === "Convidar colaborador" && <Invite />}

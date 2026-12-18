@@ -1,5 +1,9 @@
 # Decisões técnicas
 
+## Versão 0.2.1
+
+Uma sala em memória usa WebSocket via ws em /api/office no servidor local do Vite. O servidor verifica origem e sessão, aceita uma conexão ativa por conta e revalida o perfil a cada dois segundos. O navegador envia passos de uma célula. O servidor valida os obstáculos, velocidade e cadeiras com o mapa compartilhado. Mudanças são transmitidas a cada 100 ms e interpoladas pelo Phaser. Após queda da conexão, o cliente tenta entrar novamente. A posição pode voltar à entrada. Sem persistência de posições ou comunicação entre servidores.
+
 ## Versão 0.2.0
 
 O servidor local do Vite monta a API HTTP de desenvolvimento em /api. Um único processo usa o PostgreSQL embarcado PGlite em %LOCALAPPDATA%/Bather/pg. Não publique esse servidor na internet. Não há integração com o serviço PostgreSQL instalado no Windows.

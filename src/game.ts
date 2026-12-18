@@ -1,6 +1,13 @@
 import Phaser from "phaser";
 import { office, avatar } from "./art";
 import { type Point, rooms, id, free, path, seats, locationAt } from "./map";
+type Peer = Point & {
+  uid: string;
+  name: string;
+  tone: string;
+  dir: number;
+  sit: boolean;
+};
 export type Options = {
   zoom: number;
   tone: string;
@@ -12,6 +19,7 @@ export function start(
   node: HTMLDivElement,
   opt: Options,
   onMove: (room: number, sit: boolean) => void,
+  status?: (label: string) => void,
 ) {
   let pos: Point = { x: 24, y: 16 },
     target = pos,
@@ -24,6 +32,63 @@ export function start(
     camX = 392,
     camY = 264;
   const keys = new Set<string>();
+  let socket: WebSocket | undefined,
+    retry = 0,
+    disposed = false,
+    ready = !status,
+    uid = "",
+    peers: Peer[] = [];
+  const actors = new Map<
+    string,
+    { image: Phaser.GameObjects.Image; label: HTMLDivElement }
+  >();
+  function connect() {
+    if (disposed) return;
+    const ws = new WebSocket(
+      new URL("/api/office", location.href.replace(/^http/, "ws")),
+    );
+    socket = ws;
+    ws.onmessage = (e) => {
+      if (disposed) return;
+      const data = JSON.parse(e.data);
+      if (data.self) {
+        const p: Peer = data.self;
+        uid = p.uid;
+        ready = true;
+        pos = target = { x: p.x, y: p.y };
+        t = 1;
+        route = [];
+        dir = p.dir;
+        sit = p.sit;
+        onMove(locationAt(pos), sit);
+      }
+      if (data.players) {
+        peers = data.players.filter((p: Peer) => p.uid !== uid);
+        status?.(data.players.length + " online");
+      }
+    };
+    ws.onclose = (e) => {
+      if (disposed) return;
+      ready = false;
+      keys.clear();
+      peers = [];
+      if (e.code === 4001) {
+        status?.("Outra aba ativa");
+        return;
+      }
+      if (e.code === 4003) {
+        location.reload();
+        return;
+      }
+      status?.("Reconectando…");
+      retry = window.setTimeout(connect, 1500);
+    };
+  }
+  if (status) connect();
+  function send(q: Point, seated = false) {
+    if (socket?.readyState === WebSocket.OPEN)
+      socket.send(JSON.stringify({ x: q.x, y: q.y, sit: seated }));
+  }
   const directions: Record<string, number[]> = {
     s: [0, 1, 0],
     d: [1, 0, 1],
@@ -35,7 +100,7 @@ export function start(
       e.key
     ] || e.key.toLowerCase();
   function down(e: KeyboardEvent) {
-    if (opt.paused || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (!ready || opt.paused || e.metaKey || e.ctrlKey || e.altKey) return;
     const k = key(e);
     if (Object.hasOwn(directions, k)) {
       keys.add(k);
@@ -44,6 +109,7 @@ export function start(
     }
     if (k === "e" && !e.repeat && t === 1 && seats.has(id(pos))) {
       sit = !sit;
+      send(pos, sit);
       onMove(locationAt(pos), sit);
     }
   }
@@ -64,7 +130,7 @@ export function start(
       this.trail = this.add.graphics();
       this.player = this.add.image(0, 0, "__DEFAULT").setOrigin(0.5, 1);
       this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
-        if (opt.paused) return;
+        if (!ready || opt.paused) return;
         const point = this.cameras.main.getWorldPoint(p.x, p.y);
         const q = { x: Math.floor(point.x / 16), y: Math.floor(point.y / 16) };
         if (free(q)) route = path(target, q);
@@ -77,7 +143,7 @@ export function start(
         route = path(target, { x, y });
         opt.go = null;
       }
-      if (t === 1 && !opt.paused) {
+      if (ready && t === 1 && !opt.paused) {
         const k = Array.from(keys).pop();
         let q = route.shift();
         if (k) {
@@ -87,6 +153,7 @@ export function start(
         if (q && free(q)) {
           dir = q.y < pos.y ? 3 : q.y > pos.y ? 0 : q.x > pos.x ? 1 : 2;
           target = q;
+          send(q);
           t = 0;
           if (sit) {
             sit = false;
@@ -99,6 +166,7 @@ export function start(
         if (t === 1) {
           pos = target;
           sit = seats.has(id(pos)) && !route.length && !keys.size;
+          if (sit) send(pos, true);
           onMove(locationAt(pos), sit);
         }
       }
@@ -154,6 +222,58 @@ export function start(
         el.style.top = h / 2 + (b - camY) * zoom + "px";
       };
       place(name, x, y - 34);
+      this.player.setDepth(y + 1);
+      for (const [key, a] of actors)
+        if (!peers.some((p) => p.uid === key)) {
+          a.image.destroy();
+          a.label.remove();
+          actors.delete(key);
+        }
+      for (const p of peers) {
+        const [px, py] = center(p);
+        let a = actors.get(p.uid);
+        if (!a) {
+          const label = document.createElement("div");
+          label.className = "peer";
+          node.appendChild(label);
+          a = {
+            image: this.add
+              .image(px, py + 7, "__DEFAULT")
+              .setOrigin(0.5, 1)
+              .setScale(1.48),
+            label,
+          };
+          actors.set(p.uid, a);
+        }
+        const dx = px - a.image.x,
+          dy = py + 7 - a.image.y;
+        const distance = Math.hypot(dx, dy);
+        const progress = Math.min(1, (dt * 0.15) / (distance || 1));
+        const ax = a.image.x + dx * progress,
+          ay = a.image.y + dy * progress;
+        const gait = p.sit
+          ? 3
+          : distance > 1
+            ? 1 + (Math.floor(time / 125) % 2)
+            : 0;
+        const texture = p.tone + p.dir + gait;
+        if (!this.textures.exists(texture))
+          this.textures.addCanvas(
+            texture,
+            avatar(p.tone, p.dir, gait % 3, p.sit),
+          );
+        const overlap = Math.abs(ax - x) < 15 && Math.abs(ay - y - 7) < 20;
+        a.image
+          .setTexture(texture)
+          .setDepth(ay - 7)
+          .setPosition(ax, ay)
+          .setAlpha(overlap ? 0.7 : 1);
+        g.fillStyle(0x1d1b39, 0.38).fillEllipse(ax, ay - 3, 23, 8);
+        if (a.label.textContent !== p.name) a.label.textContent = p.name;
+        place(a.label, ax, ay - 41);
+        if (Math.abs(ax - x) * zoom < 98 && Math.abs(ay - 7 - y) * zoom < 30)
+          a.label.style.top = parseFloat(name.style.top) - 28 + "px";
+      }
       name.style.top = Math.max(34, parseFloat(name.style.top)) + "px";
       labels.forEach((label, i) => {
         const [a, b] = [
@@ -188,6 +308,10 @@ export function start(
     audio: { noAudio: true },
   });
   return () => {
+    disposed = true;
+    clearTimeout(retry);
+    socket?.close();
+    for (const a of actors.values()) a.label.remove();
     game.destroy(true);
     window.removeEventListener("keydown", down);
     window.removeEventListener("keyup", up);

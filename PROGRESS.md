@@ -1,8 +1,14 @@
+# Bather 0.2.1 • escritório compartilhado
+
+Use http://127.0.0.1:5186 com o servidor iniciado por npm run dev. Entre como administrador e gere um convite em Configurações. Abra uma janela anônima no mesmo computador, escolha Tenho um convite e cadastre uma segunda conta. Com as janelas lado a lado, confira o indicador de duas pessoas online, mova os personagens e encerre uma sessão. Abrir a mesma conta duas vezes transfere o controle para a janela mais recente.
+
+O acesso continua restrito ao computador local. Áudio e vídeo ainda não fazem parte desta versão.
+
 # Bather 0.2.0 • contas locais
 
 Use Node 24.15 ou superior. Execute `npm run dev` e abra http://127.0.0.1:5186. Copie o código do terminal para criar o primeiro administrador. O código muda a cada reinício enquanto não existir administrador. Crie uma senha exclusiva de 12 a 128 caracteres e guarde-a com segurança. Não há recuperação automática.
 
-Em Configurações, use Convidar colaborador. Compartilhe em particular o código de uso único válido por 24 horas. Em outro perfil de navegador neste computador, use Tenho um convite com o mesmo e-mail. O aplicativo não envia mensagens. As contas não compartilham o mapa em tempo real.
+Em Configurações, use Convidar colaborador. Compartilhe em particular o código de uso único válido por 24 horas. Em outro perfil de navegador neste computador, use Tenho um convite com o mesmo e-mail. O aplicativo não envia mensagens.
 
 O arquivo dist/index.html continua como demonstração offline independente, sem acesso às contas. Para entrar na versão autenticada use o servidor local.
 

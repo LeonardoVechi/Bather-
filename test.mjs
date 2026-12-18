@@ -29,3 +29,15 @@ test("todas as cadeiras têm rota", () => {
       i,
     );
 });
+import { move } from "./server/office.mjs";
+test("servidor limita velocidade, ignora identidade enviada e barra teleporte", () => {
+  const p = { x: 24, y: 16, next: 0, name: "Ana" };
+  assert.equal(move(p, { x: 2, y: 2 }, 10), false);
+  assert.equal(move(p, { x: 23, y: 16, name: "Bia", sit: true }, 100), true);
+  assert.equal(p.name, "Ana");
+  assert.equal(p.sit, false);
+  assert.equal(move(p, { x: 22, y: 16 }, 101), false);
+  assert.equal(move(p, { x: 22, y: 16 }, 225), true);
+  assert.equal(move(p, { x: 21, y: 16 }, 350), true);
+  assert.equal(move(p, { x: 20, y: 16 }, 475), false);
+});

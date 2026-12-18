@@ -1,6 +1,19 @@
 * {
   box-sizing: border-box;
 }
+.peer {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  pointer-events: none;
+  font-size: 13px;
+  font-weight: 650;
+  white-space: nowrap;
+  background: #20243a;
+  color: white;
+  border: 1px solid #aba0ff;
+  padding: 5px 10px;
+  border-radius: 7px;
+}
 .access {
   grid-row: 1/-1;
   display: grid;

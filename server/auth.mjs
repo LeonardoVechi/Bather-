@@ -183,5 +183,10 @@ export async function openAuth(folder) {
       });
     }
   }
-  return { handle, bootstrap, close: () => db.close() };
+  const session = (cookie) =>
+    one(
+      "SELECT m.email,name,tone FROM members m JOIN sessions s USING(email) WHERE s.key=$1 AND expires>now()",
+      [hash(cookie?.match(/(?:^|; *)bather=([a-f0-9]{64})(?:;|$)/)?.[1] || "")],
+    );
+  return { handle, session, bootstrap, close: () => db.close() };
 }
