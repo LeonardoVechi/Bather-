@@ -1,4 +1,40 @@
 import test from "node:test";
+import { avatar } from "./src/art.ts";
+test("perfis espelhados e costas sem rosto em todas as poses", () => {
+  const previous = globalThis.document;
+  try {
+    globalThis.document = {
+      createElement() {
+        const pixels = Array.from({ length: 32 }, () => Array(24).fill(null));
+        return {
+          pixels,
+          getContext: () => ({
+            fillRect(x, y) {
+              pixels[y][x] = this.fillStyle;
+            },
+          }),
+        };
+      },
+    };
+    for (const phase of [0, 1, 2, 3]) {
+      const draw = (dir) =>
+        avatar("#36d9ba", dir, phase % 3, phase === 3).pixels;
+      assert.deepEqual(
+        draw(1).map((row) => row.reverse()),
+        draw(2),
+      );
+      const top = phase === 3 ? 9 : phase === 1 ? 6 : 7;
+      const back = draw(3)
+        .slice(top, top + 13)
+        .flat();
+      assert(!back.includes("#ffbf8c") && !back.includes("#df7b60"));
+      assert(draw(1)[top + 8].includes("#ffbf8c"));
+    }
+  } finally {
+    if (previous === undefined) delete globalThis.document;
+    else globalThis.document = previous;
+  }
+});
 import assert from "node:assert/strict";
 import { free, path, rooms, id, seats, locationAt } from "./src/map.ts";
 const start = { x: 24, y: 16 };

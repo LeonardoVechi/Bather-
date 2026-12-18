@@ -1,4 +1,4 @@
-﻿import { objects } from "./map";
+﻿import { objects } from "./map.ts";
 export function office() {
   const canvas = document.createElement("canvas");
   canvas.width = 768;
@@ -240,6 +240,108 @@ export function office() {
   }
   return canvas;
 }
+// Each head has its own silhouette. Left is the exact mirror of right.
+const front = [
+  ".....kkkkkk.....",
+  "...kkllllhhkk...",
+  "..khlllhhhhhhk..",
+  ".khllhhhhhhhhhk.",
+  ".khhhhhhhhhhhhk.",
+  ".khhhkkhhkkhhhk.",
+  ".khhksskksskhhk.",
+  ".khksssssssskhk.",
+  ".kssskksskksssk.",
+  ".kpsskksskksspk.",
+  "..kpsssssssspk..",
+  "...kkppssppkk...",
+  ".....kkkkkk.....",
+];
+const profile = [
+  ".....kkkkkk.....",
+  "...kkllllhhkk...",
+  "..khlllhhhhhhk..",
+  ".khllhhhhhhhhhk.",
+  ".khhhhhhhhhhhhk.",
+  ".khhhhhhhkkkkkk.",
+  ".khhhhkhhksssk..",
+  ".khhhkskksssssk.",
+  ".khhhkpsssskksk.",
+  ".khhhhksssskkssk",
+  "..khhhkpssssspk.",
+  "...kkkkppssskk..",
+  "......kkkkkk....",
+];
+const back = [
+  ".....kkkkkk.....",
+  "...kkhhhhhhkk...",
+  "..khhllllllhhk..",
+  ".khhllhhhhllhhk.",
+  ".khhhhhhhhhhhhk.",
+  ".khhhhhhhhhhhhk.",
+  ".khhhhhhhhhhhhk.",
+  ".khhhhhhhhhhhhk.",
+  ".khhhhhhhhhhhhk.",
+  ".kkhhhhhhhhhhkk.",
+  "..kkhhkhhkhhkk..",
+  "...kkkkkkkkkk...",
+  ".....kddddk.....",
+];
+const jacket = [
+  "...ktttwwtttk...",
+  "..kttttwwttttk..",
+  "..kttktwwtkttk..",
+  "..kssktwwtkssk..",
+  "..kppkttttkppk..",
+  "...kkkddddkkk...",
+];
+const sideCoat = [
+  "....ktttttk.....",
+  "....ktttttwk....",
+  "....ktttttwk....",
+  "....ktttttwk....",
+  "....kttttttk....",
+  "....kkddddkk....",
+];
+const stride = [
+  [
+    ".....kddddk.....",
+    ".....kddddk.....",
+    ".....kwwwwwk....",
+    ".....kkkkkkk....",
+  ],
+  [
+    "....kddkkddk....",
+    "...kddk..kddk...",
+    "..kwwk....kwwwk.",
+    "..kkkk....kkkkk.",
+  ],
+  [
+    ".....kddkddk....",
+    "....kddkkddk....",
+    "...kwwk.kwwwk...",
+    "...kkkk.kkkkk...",
+  ],
+];
+const shoes = [
+  [
+    "....kddkkddk....",
+    "....kddkkddk....",
+    "...kwwwkkwwwk...",
+    "...kkkkkkkkkk...",
+  ],
+  [
+    "....kddkkddk....",
+    "...kwwwkkddk....",
+    "...kkkkkkwwwk...",
+    "........kkkkk...",
+  ],
+  [
+    "....kddkkddk....",
+    "....kddkkwwwk...",
+    "...kwwwkkkkkk...",
+    "...kkkkk........",
+  ],
+];
 export function avatar(tone: string, dir = 0, step = 0, sit = false) {
   const canvas = document.createElement("canvas");
   canvas.width = 24;
@@ -248,69 +350,45 @@ export function avatar(tone: string, dir = 0, step = 0, sit = false) {
   const colors: Record<string, string> = {
     k: "#211d34",
     h: "#563348",
-    l: "#8a5050",
-    s: "#ffbc83",
-    p: "#df7b60",
-    w: "#fff5e4",
+    l: "#92545b",
+    s: "#ffbf8c",
+    p: "#de805f",
     t: tone,
-    d: "#2d455a",
+    w: "#fff5e4",
+    d: "#455074",
   };
-  const rows = [
-    "      kkkkkkk",
-    "    kkhhhhhhhkk",
-    "   khhlllllhhhhkk",
-    "  khhllhhhhhhhhhk",
-    "  khhhhhhhhhhhhhkk",
-    "  khhhhkkhhhkhhhhk",
-    "  khhhksskksskshhk",
-    "  khhkssssssssskhk",
-    "  khkssksssssksskk",
-    "  kskssksssssksssk",
-    "  kpsssssssssssspk",
-    "   kkppsssssssppk",
-    "     kkkkkkkkkkk",
-    "    ktttwwwttttk",
-    "   ktttttwwtttttk",
-    "   kttkttwwttkttk",
-    "   ksskttttttkssk",
-    "   kppkttttttkppk",
-    "    kkkddddddkkk",
-    "      kddkkddk",
-    "      kddkkddk",
-    "     kwwwkkwwwk",
-    "     kkkkkkkkkk",
-  ];
-
-  if (dir === 3) for (let j = 6; j < 12; j++) rows[j] = "  khhhhhhhhhhhhhhk";
-  if (dir === 3)
-    for (let j = 13; j < 17; j++) rows[j] = rows[j].replaceAll("w", "t");
-  for (let j = 0; j < rows.length; j++)
-    [...rows[j]].forEach((v, i) => {
-      if (!colors[v]) return;
-      const side = dir === 1 || dir === 2;
-      const face = side && j >= 7 && j < 12;
-      const back = face && (dir === 1 ? i < 8 : i > 11);
-      const ix =
-        face && !back && v === "k" && i > 4 && i < 15
-          ? i + (dir === 1 ? 2 : -2)
-          : i;
-      ctx.fillStyle = colors[back && i > 2 && i < 17 ? "h" : v];
-      if (ix !== i) ctx.fillStyle = colors.s;
-      ctx.fillRect(
-        i + 2,
-        7 +
-          j +
-          (sit && j < 19 ? 2 : 0) -
-          (j > 18 && ((step === 1 && i < 10) || (step === 2 && i >= 10))
-            ? 2
-            : 0),
-        1,
-        1,
-      );
-    });
-  if (dir === 1 || dir === 2) {
-    ctx.fillStyle = colors.k;
-    ctx.fillRect(dir === 1 ? 17 : 6, 15, 1, 2);
+  function paint(rows: string[], x: number, y: number) {
+    rows.forEach((row, j) =>
+      [...row].forEach((v, i) => {
+        if (v === ".") return;
+        ctx.fillStyle = colors[v];
+        ctx.fillRect(dir === 2 ? 23 - x - i : x + i, y + j, 1, 1);
+      }),
+    );
   }
+  const side = dir === 1 || dir === 2;
+  const phase = sit ? 0 : step;
+  const top = sit ? 9 : phase === 1 ? 6 : 7;
+  paint((side ? stride : shoes)[phase], 4, 26);
+  paint(
+    side
+      ? sideCoat
+      : dir === 3
+        ? jacket.map((row) => row.replaceAll("w", "t"))
+        : jacket,
+    4,
+    top + 13,
+  );
+  if (phase === 1) paint([".....kddddk....."], 4, 25);
+  if (side) {
+    const arm = [
+      ["kttk", "kttk", "kssk", "kppk", ".kk."],
+      ["..kttk", ".kttk.", "kssk..", "kppk..", ".kk..."],
+      ["kttk..", ".kttk.", "..kssk", "..kppk", "...kk."],
+    ];
+    paint(arm[phase], phase === 1 ? 7 : 10, top + 14);
+  }
+  paint(side ? profile : dir === 3 ? back : front, 4, top);
   return canvas;
 }
+
