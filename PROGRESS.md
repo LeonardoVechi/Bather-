@@ -1,3 +1,9 @@
+# Bather 0.2.2 • presença
+
+Clique no contador online para escolher seu estado, publicar uma mensagem curta e buscar um colega. Clique no avatar ou nome para ver a sala atual, destacar a localização por quatro segundos, caminhar até uma célula vizinha ou enviar uma reação privada. Ir até usa a posição no instante do clique.
+
+Após cinco minutos sem interação no Bather, Disponível muda para Ausente. Atividade restaura o estado anterior. Ausente manual, Ocupado e Em reunião permanecem até nova escolha. Os estados e mensagens são temporários. Em reunião é manual, sem chamada de voz. A demonstração offline não tem painel de pessoas.
+
 # Bather 0.2.1 • escritório compartilhado
 
 Use http://127.0.0.1:5186 com o servidor iniciado por npm run dev. Entre como administrador e gere um convite em Configurações. Abra uma janela anônima no mesmo computador, escolha Tenho um convite e cadastre uma segunda conta. Com as janelas lado a lado, confira o indicador de duas pessoas online, mova os personagens e encerre uma sessão. Abrir a mesma conta duas vezes transfere o controle para a janela mais recente.

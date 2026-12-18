@@ -19,7 +19,11 @@ export default defineConfig({
         await mkdir(folder, { recursive: true, mode: 0o700 });
         const auth = await openAuth(folder);
         const { attachOffice } = await import("./server/office.mjs");
-        const stop = attachOffice(server.httpServer, auth.session);
+        const stop = attachOffice(
+          server.httpServer,
+          auth.session,
+          auth.directory,
+        );
         const close = server.close.bind(server);
         server.close = () => {
           stop();

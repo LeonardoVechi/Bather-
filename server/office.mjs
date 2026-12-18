@@ -17,10 +17,21 @@ export function move(p, q, now) {
   p.sit = seats.has(id(p)) && q.sit === true;
   return true;
 }
-export function attachOffice(server, session) {
+export function presence(manual, last, now) {
+  return manual === "Disponível" && now - last >= 300000 ? "Ausente" : manual;
+}
+export function attachOffice(server, session, directory) {
   const hub = new WebSocketServer({ noServer: true, maxPayload: 256 });
   const online = new Map();
   let dirty = false;
+  async function roster() {
+    const people = await directory();
+    const offline = people
+      .filter((m) => !online.has(m.email))
+      .map(({ name, tone }) => ({ name, tone }));
+    const msg = JSON.stringify({ offline });
+    for (const s of online.values()) if (s.readyState === 1) s.send(msg);
+  }
   function publish() {
     if (!dirty) return;
     dirty = false;
@@ -57,13 +68,26 @@ export function attachOffice(server, session) {
       }
     }
     ws.player = p;
+    let manual = "Disponível",
+      active = performance.now(),
+      lastReaction = -Infinity;
+    ws.activity = (now) => {
+      const state = presence(manual, active, now);
+      if (p.state !== state) {
+        p.state = state;
+        dirty = true;
+      }
+    };
+    ws.activity(active);
     ws.alive = true;
     online.set(user.email, ws);
+    void roster().catch(console.error);
     old?.close(4001, "duplicate");
     ws.on("error", () => ws.terminate());
     ws.on("close", () => {
       if (online.get(user.email) === ws) {
         online.delete(user.email);
+        if (online.size) void roster().catch(console.error);
         dirty = true;
       }
     });
@@ -97,8 +121,40 @@ export function attachOffice(server, session) {
       } catch {
         return ws.close(4002);
       }
-      if (move(p, q, now)) dirty = true;
-      else ws.send(JSON.stringify({ self: p }));
+      if (q?.type === "state") {
+        if (
+          ["Disponível", "Ausente", "Ocupado", "Em reunião"].includes(q.value)
+        )
+          manual = q.value;
+        else return;
+      } else if (q?.type === "note") {
+        if (typeof q.value !== "string" || q.value.length > 60) return;
+        p.note = q.value.trim();
+        dirty = true;
+      } else if (q?.type === "reaction") {
+        if (
+          now - lastReaction < 1000 ||
+          !["👋", "👏", "👍", "❤️", "🎉"].includes(q.value)
+        )
+          return;
+        const dest = Array.from(online.values()).find(
+          (s) => s.player.uid === q.to,
+        );
+        if (!dest || dest === ws || dest.readyState !== 1) return;
+        lastReaction = now;
+        const msg = JSON.stringify({
+          reaction: q.value,
+          from: p.name,
+          to: dest.player.name,
+        });
+        dest.send(msg);
+        ws.send(msg);
+      } else if (q?.type !== "active") {
+        if (move(p, q, now)) dirty = true;
+        else ws.send(JSON.stringify({ self: p }));
+      }
+      active = now;
+      ws.activity(now);
     });
   }
   function upgrade(req, socket, head) {
@@ -115,7 +171,10 @@ export function attachOffice(server, session) {
       .catch(() => socket.destroy());
   }
   server.on("upgrade", upgrade);
-  const tick = setInterval(publish, 100);
+  const tick = setInterval(() => {
+    for (const s of online.values()) s.activity(performance.now());
+    publish();
+  }, 100);
   const refresh = setInterval(() => {
     for (const s of online.values()) s.refresh().catch(() => s.terminate());
   }, 2000);

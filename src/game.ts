@@ -1,7 +1,13 @@
 import Phaser from "phaser";
 import { office, avatar } from "./art";
 import { type Point, rooms, id, free, path, seats, locationAt } from "./map";
-type Peer = Point & {
+export const states = ["Disponível", "Ausente", "Ocupado", "Em reunião"];
+export const dot = (state: string) =>
+  ["#6cf1cc", "#ffcb56", "#ff7382", "#bc9afa"][states.indexOf(state)] ||
+  "#8492a6";
+export type Peer = Point & {
+  note?: string;
+  state: string;
   uid: string;
   name: string;
   tone: string;
@@ -9,6 +15,12 @@ type Peer = Point & {
   sit: boolean;
 };
 export type Options = {
+  roster?: (players: Peer[], self: string) => void;
+  offline?: (people: Pick<Peer, "name" | "tone">[]) => void;
+  select?: (uid: string) => void;
+  message?: (msg: string) => void;
+  emit?: (msg: object) => void;
+  action?: { uid: string; walk: boolean };
   zoom: number;
   tone: string;
   paused: boolean;
@@ -32,6 +44,26 @@ export function start(
     camX = 392,
     camY = 264;
   const keys = new Set<string>();
+  let focus = "",
+    until = 0,
+    lastInput = -Infinity,
+    manual = "Disponível";
+  opt.emit = (msg: object) => {
+    if ("type" in msg && msg.type === "state" && "value" in msg)
+      manual = String(msg.value);
+    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
+  };
+  function activity() {
+    const now = performance.now();
+    if (ready && status && now - lastInput >= 1000) {
+      lastInput = now;
+      opt.emit?.({ type: "active" });
+    }
+  }
+  const events = ["keydown", "pointerdown", "pointermove", "wheel"];
+  events.forEach((event) =>
+    window.addEventListener(event, activity, { passive: true }),
+  );
   let socket: WebSocket | undefined,
     retry = 0,
     disposed = false,
@@ -51,7 +83,11 @@ export function start(
     ws.onmessage = (e) => {
       if (disposed) return;
       const data = JSON.parse(e.data);
+      if (data.offline) opt.offline?.(data.offline);
+      if (data.reaction)
+        opt.message?.(data.from + "  " + data.reaction + "  →  " + data.to);
       if (data.self) {
+        if (!ready) opt.emit?.({ type: "state", value: manual });
         const p: Peer = data.self;
         uid = p.uid;
         ready = true;
@@ -63,6 +99,7 @@ export function start(
         onMove(locationAt(pos), sit);
       }
       if (data.players) {
+        opt.roster?.(data.players, uid);
         peers = data.players.filter((p: Peer) => p.uid !== uid);
         status?.(data.players.length + " online");
       }
@@ -72,6 +109,8 @@ export function start(
       ready = false;
       keys.clear();
       peers = [];
+      opt.roster?.([], "");
+      opt.offline?.([]);
       if (e.code === 4001) {
         status?.("Outra aba ativa");
         return;
@@ -100,9 +139,18 @@ export function start(
       e.key
     ] || e.key.toLowerCase();
   function down(e: KeyboardEvent) {
-    if (!ready || opt.paused || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (
+      !ready ||
+      opt.paused ||
+      e.metaKey ||
+      e.ctrlKey ||
+      e.altKey ||
+      e.target instanceof HTMLInputElement
+    )
+      return;
     const k = key(e);
     if (Object.hasOwn(directions, k)) {
+      focus = "";
       keys.add(k);
       route = [];
       e.preventDefault();
@@ -132,13 +180,39 @@ export function start(
       this.input.on("pointerdown", (p: Phaser.Input.Pointer) => {
         if (!ready || opt.paused) return;
         const point = this.cameras.main.getWorldPoint(p.x, p.y);
+        focus = "";
+        for (const [key, a] of actors) {
+          if (
+            Math.abs(point.x - a.image.x) <= 12 &&
+            point.y <= a.image.y &&
+            point.y >= a.image.y - 37
+          ) {
+            opt.select?.(key);
+            return;
+          }
+        }
         const q = { x: Math.floor(point.x / 16), y: Math.floor(point.y / 16) };
         if (free(q)) route = path(target, q);
       });
     }
     update(time: number, dt: number) {
       if (opt.paused) keys.clear();
+      if (opt.action) {
+        const { uid: key, walk } = opt.action;
+        opt.action = undefined;
+        const person = peers.find((p) => p.uid === key);
+        if (person) {
+          focus = walk ? "" : key;
+          until = time + 4000;
+          route = [];
+          if (walk) {
+            const dest = path(target, person);
+            route = dest.slice(0, -1);
+          }
+        }
+      }
       if (opt.go !== null) {
+        focus = "";
         const [, x, y] = rooms[opt.go];
         route = path(target, { x, y });
         opt.go = null;
@@ -179,8 +253,11 @@ export function start(
       const zoom = Math.max(base, Math.min(1.18, (h - 4) / 290)) * opt.zoom;
       const clamp = (n: number, a: number, b: number) =>
         a > b ? (a + b) / 2 : Math.max(a, Math.min(n, b));
-      const cx = clamp(x, w / (2 * zoom), 768 - w / (2 * zoom)),
-        cy = clamp(y, h / (2 * zoom), 480 - h / (2 * zoom));
+      const located =
+        time < until ? peers.find((p) => p.uid === focus) : undefined;
+      const [lookX, lookY] = located ? center(located) : [x, y];
+      const cx = clamp(lookX, w / (2 * zoom), 768 - w / (2 * zoom)),
+        cy = clamp(lookY, h / (2 * zoom), 480 - h / (2 * zoom));
       camX += (cx - camX) * 0.25;
       camY += (cy - camY) * 0.25;
       cam.setZoom(zoom).centerOn(camX, camY);
@@ -235,6 +312,7 @@ export function start(
         if (!a) {
           const label = document.createElement("div");
           label.className = "peer";
+          label.onclick = () => opt.select?.(p.uid);
           node.appendChild(label);
           a = {
             image: this.add
@@ -270,6 +348,14 @@ export function start(
           .setAlpha(overlap ? 0.7 : 1);
         g.fillStyle(0x1d1b39, 0.38).fillEllipse(ax, ay - 3, 23, 8);
         if (a.label.textContent !== p.name) a.label.textContent = p.name;
+        a.label.style.setProperty("--dot", dot(p.state));
+        a.label.title = p.name + " · " + p.state;
+        if (located === p)
+          g.lineStyle(2, 0xffd070).strokeCircle(
+            ax,
+            ay - 15,
+            23 + Math.sin(time / 130) * 3,
+          );
         place(a.label, ax, ay - 41);
         if (Math.abs(ax - x) * zoom < 98 && Math.abs(ay - 7 - y) * zoom < 30)
           a.label.style.top = parseFloat(name.style.top) - 28 + "px";
@@ -309,6 +395,7 @@ export function start(
   });
   return () => {
     disposed = true;
+    events.forEach((event) => window.removeEventListener(event, activity));
     clearTimeout(retry);
     socket?.close();
     for (const a of actors.values()) a.label.remove();

@@ -1,4 +1,4 @@
-import React, { useEffect, useRef, useState } from "react";
+﻿import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Building2,
@@ -23,7 +23,8 @@ import {
 } from "lucide-react";
 import "@fontsource-variable/inter";
 import "./style.css";
-import { start, type Options } from "./game";
+import { start, type Options, type Peer, dot } from "./game";
+import { People } from "./people";
 import { rooms } from "./map";
 import { avatar } from "./art";
 import { Access, Invite, api, type Member } from "./access";
@@ -37,6 +38,15 @@ const colors = [
 ];
 function App({ member }: { member: Member | null }) {
   const [online, setOnline] = useState("Conectando…");
+  const [players, setPlayers] = useState<Peer[]>([]),
+    [self, setSelf] = useState(""),
+    [offline, setOffline] = useState<Pick<Peer, "name" | "tone">[]>([]);
+  const [people, setPeople] = useState(false),
+    [selected, setSelected] = useState(""),
+    [notice, setNotice] = useState("");
+  const timer = useRef(0);
+  const state = players.find((p) => p.uid === self)?.state || "Disponível";
+  useEffect(() => () => clearTimeout(timer.current), []);
   const [error, setError] = useState("");
   async function exit(all = false) {
     try {
@@ -60,6 +70,20 @@ function App({ member }: { member: Member | null }) {
     [labels, setLabels] = useState(true),
     [full, setFull] = useState(false);
   const settings = useRef<Options>({
+    roster: (players, uid) => {
+      setPlayers(players);
+      setSelf(uid);
+    },
+    offline: setOffline,
+    select: (uid) => {
+      setSelected(uid);
+      setPeople(true);
+    },
+    message: (text) => {
+      setNotice(text);
+      clearTimeout(timer.current);
+      timer.current = window.setTimeout(() => setNotice(""), 3200);
+    },
     tone,
     labels,
     paused: false,
@@ -119,10 +143,15 @@ function App({ member }: { member: Member | null }) {
           <Building2 size={18} />
           MedSafe
         </div>
-        <span className="status">
-          <i />
+        <button
+          className="status"
+          title="Pessoas e disponibilidade"
+          disabled={!member}
+          onClick={() => setPeople(!people)}
+        >
+          <i style={{ background: dot(state) }} />
           {member ? online : "Modo local"}
-        </span>
+        </button>
         <button title="Configurações" onClick={() => setPanel("Configurações")}>
           <Settings2 />
         </button>
@@ -138,6 +167,24 @@ function App({ member }: { member: Member | null }) {
         </button>
       </header>
       <main>
+        {people && (
+          <People
+            options={settings.current}
+            players={players}
+            self={self}
+            offline={offline}
+            selected={selected}
+            close={() => {
+              setPeople(false);
+              setSelected("");
+            }}
+          />
+        )}
+        {notice && (
+          <div role="status" className="wave">
+            {notice}
+          </div>
+        )}
         <div id="map" ref={mount} />
         {rooms.map(([n], i) => (
           <button key={n} className="place" hidden onClick={() => travel(i)}>
@@ -145,7 +192,7 @@ function App({ member }: { member: Member | null }) {
           </button>
         ))}
         <div id="tag">
-          <i />
+          <i style={{ background: dot(state) }} />
           {name}
         </div>
         {sit && (
@@ -163,7 +210,10 @@ function App({ member }: { member: Member | null }) {
           <img src={portrait} />
           <span>
             {name}
-            <small>{sit ? "Sentado" : "Disponível"}</small>
+            <small style={{ color: dot(state) }}>
+              {sit ? "Sentado · " : ""}
+              {state}
+            </small>
           </span>
           <ChevronDown size={15} />
         </button>
@@ -287,7 +337,7 @@ function App({ member }: { member: Member | null }) {
                 </>
               )}
               <p>
-                Bather 0.2.1 ·{" "}
+                Bather 0.2.2 ·{" "}
                 {member
                   ? member.admin
                     ? "Administrador"

@@ -1,5 +1,9 @@
 # Decisões técnicas
 
+## Versão 0.2.2
+
+O servidor deriva a presença da última atividade e da escolha manual. O WebSocket recebe state, active, note e reaction. A lista offline usa o cadastro sem expor e-mails e é atualizada nas entradas e saídas. Reações são entregues apenas ao remetente e ao destinatário conectado, com intervalo mínimo de um segundo. Nenhum histórico de atividade é gravado.
+
 ## Versão 0.2.1
 
 Uma sala em memória usa WebSocket via ws em /api/office no servidor local do Vite. O servidor verifica origem e sessão, aceita uma conexão ativa por conta e revalida o perfil a cada dois segundos. O navegador envia passos de uma célula. O servidor valida os obstáculos, velocidade e cadeiras com o mapa compartilhado. Mudanças são transmitidas a cada 100 ms e interpoladas pelo Phaser. Após queda da conexão, o cliente tenta entrar novamente. A posição pode voltar à entrada. Sem persistência de posições ou comunicação entre servidores.

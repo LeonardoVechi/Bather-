@@ -65,7 +65,16 @@ test("todas as cadeiras têm rota", () => {
       i,
     );
 });
-import { move } from "./server/office.mjs";
+import { move, presence } from "./server/office.mjs";
+test("ausência automática em cinco minutos preserva estados manuais", () => {
+  assert.equal(presence("Disponível", 100, 300099), "Disponível");
+  assert.equal(presence("Disponível", 100, 300100), "Ausente");
+  assert.equal(presence("Disponível", 300101, 300101), "Disponível");
+  for (const manual of ["Ausente", "Ocupado", "Em reunião"]) {
+    assert.equal(presence(manual, 0, 400000), manual);
+    assert.equal(presence(manual, 400001, 400001), manual);
+  }
+});
 test("servidor limita velocidade, ignora identidade enviada e barra teleporte", () => {
   const p = { x: 24, y: 16, next: 0, name: "Ana" };
   assert.equal(move(p, { x: 2, y: 2 }, 10), false);

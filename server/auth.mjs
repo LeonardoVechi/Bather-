@@ -188,5 +188,7 @@ export async function openAuth(folder) {
       "SELECT m.email,name,tone FROM members m JOIN sessions s USING(email) WHERE s.key=$1 AND expires>now()",
       [hash(cookie?.match(/(?:^|; *)bather=([a-f0-9]{64})(?:;|$)/)?.[1] || "")],
     );
-  return { handle, session, bootstrap, close: () => db.close() };
+  const directory = async () =>
+    (await db.query("SELECT email,name,tone FROM members ORDER BY name")).rows;
+  return { handle, session, directory, bootstrap, close: () => db.close() };
 }

@@ -4,7 +4,9 @@
 .peer {
   position: absolute;
   transform: translate(-50%, -100%);
-  pointer-events: none;
+  pointer-events: auto;
+  cursor: pointer;
+  z-index: 2;
   font-size: 13px;
   font-weight: 650;
   white-space: nowrap;
@@ -363,4 +365,125 @@ input {
   #root {
     grid-template-rows: 54px 1fr 66px;
   }
+}
+.peer:before {
+  content: "";
+  display: inline-block;
+  background: var(--dot);
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 50%;
+}
+.people {
+  position: absolute;
+  z-index: 5;
+  right: 10px;
+  top: 10px;
+  bottom: 10px;
+  width: min(330px, calc(100% - 20px));
+  background: #171e2efc;
+  border: 1px solid #394761;
+  box-shadow: 0 10px 40px #060d2080;
+  border-radius: 18px;
+  overflow: auto;
+  padding: 16px;
+  scrollbar-width: thin;
+  scrollbar-color: #465470 transparent;
+}
+.people h2 {
+  gap: 10px;
+  justify-content: start;
+  margin: 0;
+}
+.people h2 button {
+  margin-left: auto;
+}
+.people h3 {
+  color: #a8b7d0;
+  font-size: 11px;
+  text-transform: uppercase;
+  letter-spacing: 1px;
+  margin: 16px 0 6px;
+}
+.person {
+  display: flex;
+  width: 100%;
+  gap: 10px;
+  align-items: center;
+  text-align: left;
+  justify-content: start;
+  color: white;
+  font-weight: 600;
+  padding: 8px 4px;
+  overflow-wrap: anywhere;
+}
+.person span {
+  display: block;
+  color: #becce1;
+  font-weight: 400;
+  font-size: 12px;
+  margin-top: 4px;
+}
+.person img {
+  flex: none;
+}
+.offline {
+  opacity: 0.65;
+}
+.people input {
+  margin: 6px 0;
+  padding: 10px;
+  min-width: 0;
+  font-size: 13px;
+}
+.people form,
+.actions > div {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.states,
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 5px;
+  margin: 6px 0;
+}
+.states button,
+.actions button {
+  border: 1px solid #394459;
+  font-size: 12px;
+  justify-content: start;
+  gap: 6px;
+}
+.states button[aria-pressed="true"],
+.person[aria-expanded="true"] {
+  background: #213a40;
+  color: var(--mint);
+}
+.states svg {
+  width: 14px;
+  height: 14px;
+  margin-left: auto;
+}
+.actions > div {
+  grid-column: 1/-1;
+  justify-content: space-around;
+}
+.actions > div button {
+  font-size: 19px;
+  padding: 8px;
+}
+.wave {
+  position: absolute;
+  top: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 8;
+  background: #182138;
+  border: 1px solid var(--mint);
+  border-radius: 24px;
+  padding: 12px 20px;
+  pointer-events: none;
 }
