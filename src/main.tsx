@@ -26,6 +26,7 @@ import "./style.css";
 import { start, type Options } from "./game";
 import { rooms } from "./map";
 import { avatar } from "./art";
+import { Access, Invite, api, type Member } from "./access";
 const colors = [
   "#36d9ba",
   "#9784ff",
@@ -34,10 +35,23 @@ const colors = [
   "#439aff",
   "#ffc84a",
 ];
-function App() {
+function App({ member }: { member: Member | null }) {
+  const [error, setError] = useState("");
+  async function exit(all = false) {
+    try {
+      await api(all ? "logout-all" : "logout", {});
+      location.reload();
+    } catch {
+      setError("Falha ao sair. Tente novamente.");
+    }
+  }
   const mount = useRef<HTMLDivElement>(null);
-  const [name, setName] = useState(localStorage.batherName || "Você"),
-    [tone, setTone] = useState(localStorage.batherColor || colors[0]);
+  const [name, setName] = useState(
+      member?.name || localStorage.batherName || "Você",
+    ),
+    [tone, setTone] = useState(
+      member?.tone || localStorage.batherColor || colors[0],
+    );
   const [room, setRoom] = useState(3),
     [sit, setSit] = useState(false),
     [panel, setPanel] = useState(""),
@@ -101,7 +115,11 @@ function App() {
         </div>
         <span className="status">
           <i />
-          Modo local
+          {member
+            ? member.admin
+              ? "Administrador"
+              : "Colaborador"
+            : "Modo local"}
         </span>
         <button title="Configurações" onClick={() => setPanel("Configurações")}>
           <Settings2 />
@@ -246,17 +264,47 @@ function App() {
                 Meu personagem
                 <ArrowRight />
               </button>
-              <p>Bather 0.1.2 · Sessão local individual</p>
+              {member?.admin && (
+                <button
+                  className="row"
+                  onClick={() => setPanel("Convidar colaborador")}
+                >
+                  Convidar colaborador
+                  <ArrowRight />
+                </button>
+              )}
+              {member && (
+                <>
+                  <p>{member.email}</p>
+                  <button className="row" onClick={() => exit()}>
+                    Sair da conta
+                  </button>
+                  <button className="row" onClick={() => exit(true)}>
+                    Encerrar todas as sessões
+                  </button>
+                </>
+              )}
+              <p>Bather 0.2.0 · Sessão local individual</p>
             </>
           )}
+          {panel === "Convidar colaborador" && <Invite />}
+          {error && <p role="alert">{error}</p>}
           {panel === "Meu personagem" && (
             <form
-              onSubmit={(e) => {
+              onSubmit={async (e) => {
                 e.preventDefault();
                 const n =
                   String(new FormData(e.currentTarget).get("nome")).trim() ||
                   "Você";
-                localStorage.batherName = n;
+                if (member) {
+                  try {
+                    await api("profile", { name: n, tone });
+                    setError("");
+                  } catch {
+                    setError("Falha ao salvar. Verifique a conexão.");
+                    return;
+                  }
+                } else localStorage.batherName = n;
                 setName(n);
                 setPanel("");
               }}
@@ -276,7 +324,7 @@ function App() {
                     style={{ background: s }}
                     onClick={() => {
                       setTone(s);
-                      localStorage.batherColor = s;
+                      if (!member) localStorage.batherColor = s;
                     }}
                   >
                     {tone === s && <Check />}
@@ -291,4 +339,6 @@ function App() {
     </>
   );
 }
-createRoot(document.getElementById("root")!).render(<App />);
+createRoot(document.getElementById("root")!).render(
+  <Access>{(member) => <App key={member?.email} member={member} />}</Access>,
+);

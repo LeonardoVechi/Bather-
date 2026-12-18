@@ -1,26 +1,27 @@
 {
   "name": "bather",
-  "version": "0.1.2",
+  "version": "0.2.0",
   "private": true,
   "type": "module",
   "scripts": {
-    "dev": "vite --host 127.0.0.1",
+    "dev": "vite --configLoader native --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
-    "test": "node --test test.mjs"
+    "test": "node --test test.mjs server/auth.test.mjs"
   },
   "dependencies": {
-    "react": "^19.1.0",
-    "react-dom": "^19.1.0",
-    "phaser": "3.90.0",
+    "@electric-sql/pglite": "^0.6.3",
+    "@fontsource-variable/inter": "^5.2.5",
     "lucide-react": "^0.540.0",
-    "@fontsource-variable/inter": "^5.2.5"
+    "phaser": "3.90.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0"
   },
   "devDependencies": {
-    "typescript": "~5.9.2",
     "@types/react": "^19.1.0",
     "@types/react-dom": "^19.1.0",
+    "prettier": "^3.6.2",
+    "typescript": "~5.9.2",
     "vite": "^7.1.0",
-    "vite-plugin-singlefile": "^2.3.0",
-    "prettier": "^3.6.2"
+    "vite-plugin-singlefile": "^2.3.0"
   }
 }

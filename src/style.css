@@ -1,6 +1,37 @@
 * {
   box-sizing: border-box;
 }
+.access {
+  grid-row: 1/-1;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  overflow: auto;
+  background:
+    radial-gradient(ellipse at top, #174746, transparent 65%), #0e1422;
+}
+.access article {
+  width: min(100%, 410px);
+  background: #171e2e;
+  border: 1px solid #354258;
+  border-radius: 20px;
+  padding: 28px;
+  box-shadow: 0 25px 60px #0004;
+}
+.access .company {
+  color: var(--mint);
+}
+.access h1 {
+  font-size: 24px;
+  margin: 22px 0;
+}
+.access .switch {
+  width: 100%;
+  margin-top: 8px;
+}
+[role="alert"] {
+  color: #ffac99;
+}
 :root {
   font:
     14px "Inter Variable",

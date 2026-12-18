@@ -1,5 +1,13 @@
 # Decisões técnicas
 
+## Versão 0.2.0
+
+O servidor local do Vite monta a API HTTP de desenvolvimento em /api. Um único processo usa o PostgreSQL embarcado PGlite em %LOCALAPPDATA%/Bather/pg. Não publique esse servidor na internet. Não há integração com o serviço PostgreSQL instalado no Windows.
+
+O cadastro por convite vincula e-mail e código em transação. Senhas usam Argon2id e sal aleatório. O banco armazena hashes dos códigos e das sessões de oito horas. O cookie HttpOnly é limitado a /api e SameSite Strict. Operações de escrita validam a origem local. A limitação de tentativas é global ao processo local. Antes do piloto remoto serão necessários servidor dedicado de aplicação, HTTPS, revisão de cookies, controle de tentativas por origem, recuperação de acesso e cópias de segurança.
+
+## Demonstração offline
+
 - React controla perfil, menus e controles em português. O nome e a cor persistem no localStorage do navegador. Use apenas dados de teste.
 - Phaser renderiza em Canvas. O cenário é composto em memória no início da cena. As texturas do personagem são geradas por direção, roupa e quadro de animação.
 - A grade de 48 × 30 células de 16 pixels lógicos define posições e colisões. A escala varia conforme a tela. A busca em largura usa quatro vizinhos e retorna o caminho livre mais curto. A movimentação interpola cada passo em 125 ms. Cadeiras são destinos transitáveis.

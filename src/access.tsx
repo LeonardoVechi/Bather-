@@ -1,0 +1,230 @@
+import React, { useEffect, useState } from "react";
+import { Building2, ArrowRight } from "lucide-react";
+export type Member = {
+  name: string;
+  email: string;
+  admin: boolean;
+  tone: string;
+};
+export async function api(route: string, body?: object) {
+  const r = await fetch(
+    "/api/" + route,
+    body
+      ? {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body),
+        }
+      : { cache: "no-store" },
+  );
+  const result = await r.json();
+  if (!r.ok) throw Error(result.error);
+  return result;
+}
+export function Access({
+  children,
+}: {
+  children: (member: Member | null) => React.ReactNode;
+}) {
+  const [account, setAccount] = useState<Member | null>(null),
+    [ready, setReady] = useState(false),
+    [setup, setSetup] = useState(false),
+    [join, setJoin] = useState(false),
+    [err, setErr] = useState(""),
+    [busy, setBusy] = useState(false);
+  const offline = location.protocol === "file:";
+  useEffect(() => {
+    if (offline) return;
+    let active = true;
+    async function refresh() {
+      try {
+        const info = await api("me");
+        if (active) {
+          setAccount(info.user || null);
+          setSetup(info.setup);
+          setReady(true);
+        }
+      } catch {
+        if (active) {
+          setAccount(null);
+          setReady(false);
+          setErr(
+            "Servidor indisponível. Inicie npm run dev e recarregue a página.",
+          );
+        }
+      }
+    }
+    refresh();
+    const timer = setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    return () => {
+      active = false;
+      clearInterval(timer);
+      window.removeEventListener("focus", refresh);
+    };
+  }, []);
+  if (offline || account) return children(account);
+  const register = setup || join;
+  return (
+    <main className="access">
+      <article>
+        <div className="company">
+          <Building2 /> Bather · MedSafe
+        </div>
+        <h1>
+          {!ready
+            ? "Conectando…"
+            : setup
+              ? "Primeiro acesso"
+              : join
+                ? "Ativar convite"
+                : "Entrar no escritório"}
+        </h1>
+        {ready && (
+          <form
+            onSubmit={async (e) => {
+              e.preventDefault();
+              setBusy(true);
+              setErr("");
+              try {
+                await api(
+                  register ? "register" : "login",
+                  Object.fromEntries(new FormData(e.currentTarget)),
+                );
+                location.reload();
+              } catch (x) {
+                setErr((x as Error).message);
+                setBusy(false);
+              }
+            }}
+          >
+            {register && (
+              <>
+                <p>
+                  {setup
+                    ? "Crie o administrador com o código exibido no terminal do Bather."
+                    : "Use o e-mail e o código do convite recebido."}
+                </p>
+                <label>
+                  {setup ? "Código de administrador" : "Código de convite"}
+                  <input name="code" required autoComplete="off" />
+                </label>
+                <label>
+                  Nome no escritório
+                  <input name="name" required maxLength={16} />
+                </label>
+              </>
+            )}
+            <label>
+              E-mail
+              <input
+                name="email"
+                type="email"
+                autoComplete="username"
+                required
+              />
+            </label>
+            <label>
+              Senha
+              <input
+                name="password"
+                type="password"
+                placeholder={register ? "Mínimo de 12 caracteres" : ""}
+                minLength={12}
+                maxLength={128}
+                autoComplete={register ? "new-password" : "current-password"}
+                required
+              />
+            </label>
+            <button className="save" disabled={busy}>
+              {busy ? "Aguarde…" : register ? "Criar conta" : "Entrar"}{" "}
+              <ArrowRight />
+            </button>
+            {!setup && (
+              <button
+                type="button"
+                className="switch"
+                onClick={() => {
+                  setErr("");
+                  setJoin(!join);
+                }}
+              >
+                {join ? "Já tenho conta" : "Tenho um convite"}
+              </button>
+            )}
+          </form>
+        )}
+        {err && <p role="alert">{err}</p>}
+      </article>
+    </main>
+  );
+}
+export function Invite() {
+  const [code, setCode] = useState(""),
+    [error, setError] = useState("");
+  return (
+    <form
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setCode("");
+        setError("");
+        try {
+          setCode(
+            (
+              await api(
+                "invite",
+                Object.fromEntries(new FormData(e.currentTarget)),
+              )
+            ).code,
+          );
+        } catch (x) {
+          setError((x as Error).message);
+        }
+      }}
+    >
+      <p>
+        Convite individual por 24 horas. Gerar outro para o mesmo e-mail
+        invalida o anterior.
+      </p>
+      <label>
+        E-mail do colaborador
+        <input
+          name="email"
+          type="email"
+          required
+          onChange={() => setCode("")}
+        />
+      </label>
+      <button className="save">Gerar convite</button>
+      {code && (
+        <>
+          <p>
+            Compartilhe este código em particular. O acesso funciona apenas
+            neste computador.
+          </p>
+          <input
+            readOnly
+            value={code}
+            aria-label="Código gerado"
+            onFocus={(e) => e.target.select()}
+          />
+          <button
+            type="button"
+            onClick={async (e) => {
+              const b = e.currentTarget;
+              try {
+                await navigator.clipboard.writeText(code);
+                b.textContent = "Copiado!";
+              } catch {
+                setError("Selecione e copie o código acima.");
+              }
+            }}
+          >
+            Copiar código
+          </button>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </form>
+  );
+}

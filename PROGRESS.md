@@ -1,4 +1,12 @@
-# Bather 0.1.2 • protótipo individual
+# Bather 0.2.0 • contas locais
+
+Use Node 24.15 ou superior. Execute `npm run dev` e abra http://127.0.0.1:5186. Copie o código do terminal para criar o primeiro administrador. O código muda a cada reinício enquanto não existir administrador. Crie uma senha exclusiva de 12 a 128 caracteres e guarde-a com segurança. Não há recuperação automática.
+
+Em Configurações, use Convidar colaborador. Compartilhe em particular o código de uso único válido por 24 horas. Em outro perfil de navegador neste computador, use Tenho um convite com o mesmo e-mail. O aplicativo não envia mensagens. As contas não compartilham o mapa em tempo real.
+
+O arquivo dist/index.html continua como demonstração offline independente, sem acesso às contas. Para entrar na versão autenticada use o servidor local.
+
+## Versão anterior • protótipo individual
 
 Abra dist/index.html no Chrome ou Edge. O arquivo contém o aplicativo compilado e funciona sem servidor ou internet. Para reconstruir a partir do código, instale Node 24 e use npm ci, npm test e npm run build. Para editar com recarga automática execute npm run dev.
 
