@@ -199,8 +199,8 @@ export function Invite() {
       {code && (
         <>
           <p>
-            Compartilhe este código em particular. O acesso funciona apenas
-            neste computador.
+            Compartilhe o código em particular. Para outro computador, envie
+            também o endereço HTTPS mostrado em Acesso em rede.
           </p>
           <input
             readOnly
@@ -226,5 +226,107 @@ export function Invite() {
       )}
       {error && <p role="alert">{error}</p>}
     </form>
+  );
+}
+
+export function Network() {
+  const [data, setData] = useState<{
+    address?: string;
+    url?: string;
+    fingerprint?: string;
+    certificate?: string;
+  }>({});
+  const [error, setError] = useState(""),
+    [busy, setBusy] = useState(false);
+  async function update(action = "") {
+    setError("");
+    setBusy(true);
+    try {
+      setData(await api("network" + action, action ? {} : undefined));
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  }
+  useEffect(() => {
+    void update();
+  }, []);
+  return (
+    <>
+      <p>
+        {data.url
+          ? "Compartilhamento ativo"
+          : data.address
+            ? "Wi-Fi · " + data.address
+            : "Nenhum Wi-Fi com IPv4 privado detectado."}
+      </p>
+      {data.url ? (
+        <>
+          <label>
+            Endereço para os colegas
+            <input
+              readOnly
+              value={data.url}
+              onFocus={(e) => e.target.select()}
+            />
+          </label>
+          <button
+            className="save"
+            onClick={async () => {
+              try {
+                await navigator.clipboard.writeText(data.url!);
+              } catch {
+                setError("Selecione e copie o endereço acima.");
+              }
+            }}
+          >
+            Copiar endereço
+          </button>
+          <p>
+            Envie o endereço e o convite por canal privado. Antes do login,
+            confira a impressão SHA-256 do certificado com o colega.
+          </p>
+          <code
+            style={{
+              display: "block",
+              overflowWrap: "anywhere",
+              marginBottom: 16,
+            }}
+          >
+            {data.fingerprint}
+          </code>
+          <a
+            style={{ color: "var(--mint)" }}
+            download="Bather.crt"
+            href={"data:application/x-x509-ca-cert;base64," + data.certificate}
+          >
+            Baixar certificado público
+          </a>
+          <button
+            disabled={busy}
+            className="row"
+            onClick={() => update("/stop")}
+          >
+            Desligar e desconectar colegas
+          </button>
+        </>
+      ) : (
+        <>
+          <p>
+            Ative somente em uma rede confiável. Computadores da mesma sub-rede
+            poderão abrir a tela de login. O servidor deve permanecer ligado.
+          </p>
+          <button
+            className="save"
+            disabled={busy || !data.address}
+            onClick={() => update("/start")}
+          >
+            Ativar acesso pelo Wi-Fi
+          </button>
+        </>
+      )}
+      {error && <p role="alert">{error}</p>}
+    </>
   );
 }

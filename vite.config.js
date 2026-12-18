@@ -25,7 +25,10 @@ export default defineConfig({
           auth.directory,
         );
         const close = server.close.bind(server);
+        const { network } = await import("./server/network.mjs");
+        const lan = network(auth, stop.share, join(folder, "..", "tls"));
         server.close = () => {
+          lan.close();
           stop();
           return close();
         };
@@ -36,7 +39,11 @@ export default defineConfig({
               "\n",
           );
         server.middlewares.use((req, res, next) =>
-          req.url?.startsWith("/api/") ? auth.handle(req, res) : next(),
+          req.url?.startsWith("/api/network")
+            ? lan.handle(req, res)
+            : req.url?.startsWith("/api/")
+              ? auth.handle(req, res)
+              : next(),
         );
         server.httpServer?.once("close", () => void auth.close());
       },

@@ -1,5 +1,6 @@
 import { WebSocketServer } from "ws";
 import { randomUUID } from "node:crypto";
+import { trusted } from "./origin.mjs";
 import { free, id, seats } from "../src/map.ts";
 
 export function move(p, q, now) {
@@ -159,9 +160,7 @@ export function attachOffice(server, session, directory) {
   }
   function upgrade(req, socket, head) {
     if (req.url !== "/api/office") return;
-    const host = "127.0.0.1:" + req.socket.localPort;
-    if (req.headers.host !== host || req.headers.origin !== "http://" + host)
-      return socket.destroy();
+    if (!trusted(req)) return socket.destroy();
     const cookie = req.headers.cookie;
     session(cookie)
       .then((user) => {
@@ -187,10 +186,13 @@ export function attachOffice(server, session, directory) {
       }
     }
   }, 10000);
-  return () => {
+  const stop = () => {
+    online.clear();
     server.off("upgrade", upgrade);
     for (const t of [tick, refresh, ping]) clearInterval(t);
     for (const s of hub.clients) s.terminate();
     hub.close();
   };
+  stop.share = (https) => https.on("upgrade", upgrade);
+  return stop;
 }

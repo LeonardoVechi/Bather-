@@ -1,3 +1,13 @@
+# Bather 0.2.3 • acesso pelo Wi-Fi
+
+1. No computador anfitrião, execute `npm run build` depois de qualquer alteração no aplicativo. Execute `npm run dev` e mantenha o terminal aberto. O Git para Windows fornece o OpenSSL utilizado na geração do certificado.
+2. Entre como administrador em http://127.0.0.1:5186. Em Configurações, escolha Acesso em rede e ative apenas em um Wi-Fi confiável. Copie o endereço HTTPS. É possível baixar o certificado público para validação pela TI. A chave privada permanece local.
+3. Em Convidar colaborador, gere um convite por e-mail de destino e comunique o código e endereço em particular. Usuários cadastrados podem entrar diretamente.
+4. No outro computador conectado à mesma rede, acesse o endereço mostrado. O certificado local é autoassinado. Confira a impressão SHA-256 no visualizador do certificado com o administrador por canal independente. Se o navegador não confiar nele, peça à TI a validação e configuração de confiança antes do login. Não desative a verificação de certificados.
+5. Confira dois participantes online e movimente os avatares. Ao terminar use Desligar e desconectar colegas. A configuração volta a desligado ao reiniciar o servidor.
+
+Se o segundo computador não conectar, verifique IP, isolamento de clientes do roteador e política do firewall para TCP 8443. Peça à TI liberação restrita aos dispositivos autorizados, sem expor a porta de desenvolvimento 5186. O modo atual limita o acesso à sub-rede Wi-Fi, no máximo um bloco /24. Não há acesso público pela internet ou Radmin VPN.
+
 # Bather 0.2.2 • presença
 
 Clique no contador online para escolher seu estado, publicar uma mensagem curta e buscar um colega. Clique no avatar ou nome para ver a sala atual, destacar a localização por quatro segundos, caminhar até uma célula vizinha ou enviar uma reação privada. Ir até usa a posição no instante do clique.

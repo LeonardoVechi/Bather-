@@ -1,6 +1,7 @@
 ﻿import { PGlite } from "@electric-sql/pglite";
 import { argon2, randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
+import { trusted } from "./origin.mjs";
 const token = () => randomBytes(32).toString("hex");
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const derive = (message, salt) =>
@@ -35,17 +36,8 @@ export async function openAuth(folder) {
     try {
       const url = req.url.split("?")[0],
         post = req.method === "POST";
-      if (
-        req.headers.host !== "127.0.0.1:" + req.socket.localPort ||
-        (req.headers.origin &&
-          req.headers.origin !== "http://127.0.0.1:" + req.socket.localPort)
-      )
-        fail("Origem inválida", 403);
-      if (
-        post &&
-        (req.headers.origin !== "http://127.0.0.1:" + req.socket.localPort ||
-          req.headers["content-type"] !== "application/json")
-      )
+      if (!trusted(req, post)) fail("Origem inválida", 403);
+      if (post && req.headers["content-type"] !== "application/json")
         fail("Requisição inválida", 403);
       const key = hash(
         req.headers.cookie?.match(
@@ -139,7 +131,8 @@ export async function openAuth(folder) {
           "Set-Cookie",
           "bather=" +
             session +
-            "; Path=/api; HttpOnly; SameSite=Strict; Max-Age=28800",
+            "; Path=/api; HttpOnly; SameSite=Strict; Max-Age=28800" +
+            (req.socket.encrypted ? "; Secure" : ""),
         );
         return send({ ok: true });
       }
@@ -153,7 +146,8 @@ export async function openAuth(folder) {
         );
         res.setHeader(
           "Set-Cookie",
-          "bather=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0",
+          "bather=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0" +
+            (req.socket.encrypted ? "; Secure" : ""),
         );
       } else if (url === "/api/invite") {
         if (!user.admin) fail("Somente administradores podem convidar.", 403);
@@ -185,7 +179,7 @@ export async function openAuth(folder) {
   }
   const session = (cookie) =>
     one(
-      "SELECT m.email,name,tone FROM members m JOIN sessions s USING(email) WHERE s.key=$1 AND expires>now()",
+      "SELECT m.email,name,tone,admin FROM members m JOIN sessions s USING(email) WHERE s.key=$1 AND expires>now()",
       [hash(cookie?.match(/(?:^|; *)bather=([a-f0-9]{64})(?:;|$)/)?.[1] || "")],
     );
   const directory = async () =>

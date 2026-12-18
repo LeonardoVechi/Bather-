@@ -1,12 +1,13 @@
 {
   "name": "bather",
-  "version": "0.2.2",
+  "version": "0.2.3",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --configLoader native --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
-    "test": "node --test test.mjs server/auth.test.mjs"
+    "test": "node --test test.mjs server/auth.test.mjs",
+    "test:lan": "node --test server/network.test.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",

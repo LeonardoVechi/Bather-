@@ -27,7 +27,7 @@ import { start, type Options, type Peer, dot } from "./game";
 import { People } from "./people";
 import { rooms } from "./map";
 import { avatar } from "./art";
-import { Access, Invite, api, type Member } from "./access";
+import { Access, Invite, Network, api, type Member } from "./access";
 const colors = [
   "#36d9ba",
   "#9784ff",
@@ -316,6 +316,15 @@ function App({ member }: { member: Member | null }) {
                 Meu personagem
                 <ArrowRight />
               </button>
+              {member?.admin && location.hostname === "127.0.0.1" && (
+                <button
+                  className="row"
+                  onClick={() => setPanel("Acesso em rede")}
+                >
+                  Acesso em rede
+                  <ArrowRight />
+                </button>
+              )}
               {member?.admin && (
                 <button
                   className="row"
@@ -337,7 +346,7 @@ function App({ member }: { member: Member | null }) {
                 </>
               )}
               <p>
-                Bather 0.2.2 ·{" "}
+                Bather 0.2.3 ·{" "}
                 {member
                   ? member.admin
                     ? "Administrador"
@@ -347,6 +356,7 @@ function App({ member }: { member: Member | null }) {
             </>
           )}
           {panel === "Convidar colaborador" && <Invite />}
+          {panel === "Acesso em rede" && <Network />}
           {error && <p role="alert">{error}</p>}
           {panel === "Meu personagem" && (
             <form

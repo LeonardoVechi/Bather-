@@ -1,5 +1,9 @@
 # Decisões técnicas
 
+## Versão 0.2.3
+
+O processo local mantém uma única instância PGlite e um mapa compartilhado. A API de administração /api/network aceita ativação e desligamento apenas de um administrador no endereço de loopback. O HTTPS optativo entrega o HTML compilado em memória e rotas explicitamente permitidas, com WSS em /api/office. O host e a origem devem corresponder ao endereço e porta do socket. Cookies remotos usam Secure. A troca do endereço Wi-Fi desliga o compartilhamento. O certificado autoassinado por IP vale 90 dias e fica em %LOCALAPPDATA%/Bather/tls. O comando npm run test:lan exige uma compilação prévia e simula a rede via loopback.
+
 ## Versão 0.2.2
 
 O servidor deriva a presença da última atividade e da escolha manual. O WebSocket recebe state, active, note e reaction. A lista offline usa o cadastro sem expor e-mails e é atualizada nas entradas e saídas. Reações são entregues apenas ao remetente e ao destinatário conectado, com intervalo mínimo de um segundo. Nenhum histórico de atividade é gravado.
