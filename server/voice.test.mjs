@@ -102,3 +102,33 @@ test("câmera começa desligada e só muda dentro da chamada aceita", () => {
   voice.leave(a, "sair");
   assert(!a.camera);
 });
+test("apresentação exclusiva por chamada, com liberação ao parar ou sair", () => {
+  const { voice, a, b, c, invite, accept } = setup();
+  invite(a, b);
+  accept(b);
+  const id = a.voice.id;
+  const present = (s, value, room = id) =>
+    voice.handle(s, { op: "present", id: room, value }, 10);
+  present(a, true);
+  assert(!a.voice.presenter);
+  for (const s of [a, b]) voice.handle(s, { op: "ready", id }, 5);
+  present(c, true);
+  present(a, true, "outra");
+  assert(!a.voice.presenter);
+  present(a, true);
+  assert(b.events.at(-1).members[0].presenting);
+  present(b, true);
+  assert.equal(b.events.at(-1).granted, false);
+  present(b, false);
+  assert.equal(a.voice.presenter, a);
+  present(a, false);
+  present(b, true);
+  assert.equal(a.voice.presenter, b);
+  invite(a, c, 2000);
+  accept(c, 2001);
+  assert(c.events.at(-1).members[1].presenting);
+  voice.leave(b, "sair");
+  assert(!a.voice.presenter);
+  present(a, true);
+  assert.equal(a.voice.presenter, a);
+});

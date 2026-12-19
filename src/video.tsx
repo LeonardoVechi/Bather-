@@ -1,6 +1,43 @@
 import React, { useEffect, useRef, useState } from "react";
 import { Video, VideoOff, Settings2, Expand, Minimize } from "lucide-react";
 import type { AudioCall, Participant } from "./voice";
+import { MonitorUp, MonitorOff } from "lucide-react";
+
+function Presentation({
+  track,
+  name,
+}: {
+  track?: MediaStreamTrack;
+  name: string;
+}) {
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    const el = video.current;
+    if (!track || !el) return;
+    el.srcObject = new MediaStream([track]);
+    return () => {
+      el.srcObject = null;
+    };
+  }, [track]);
+  return (
+    <div className="presentation">
+      <strong>
+        <MonitorUp size={16} /> {name} está apresentando
+      </strong>
+      {track ? (
+        <video
+          ref={video}
+          autoPlay
+          muted
+          playsInline
+          aria-label={"Tela de " + name}
+        />
+      ) : (
+        <span>Recebendo tela…</span>
+      )}
+    </div>
+  );
+}
 
 function Tile({
   track,
@@ -56,6 +93,33 @@ export function VideoPanel({
   const [camera, setCamera] = useState(""),
     [full, setFull] = useState(false);
   const controls = useRef<HTMLDivElement>(null);
+  const [choosing, setChoosing] = useState(false);
+  const presenter = members.find((m) => m.presenting);
+  async function share() {
+    setError("");
+    if (call.display) {
+      call.stopShare();
+      return;
+    }
+    if (!navigator.mediaDevices.getDisplayMedia) {
+      setError(
+        "Compartilhamento indisponível. Use Chrome ou Edge com HTTPS ou acesso local.",
+      );
+      return;
+    }
+    setChoosing(true);
+    try {
+      await call.share();
+    } catch (e) {
+      setError(
+        (e as Error).name === "NotAllowedError"
+          ? "Compartilhamento cancelado ou sem permissão."
+          : "Não foi possível abrir a captura de tela.",
+      );
+    } finally {
+      setChoosing(false);
+    }
+  }
   const track = call.camera;
   const compact = members.length > 2;
   useEffect(() => {
@@ -125,6 +189,12 @@ export function VideoPanel({
       ));
   return (
     <>
+      {presenter && (
+        <Presentation
+          track={call.screens.get(presenter.uid)}
+          name={presenter.uid === self ? "Você" : presenter.name}
+        />
+      )}
       {visible.length > 0 && (
         <div className="videos">
           {visible.map((m) => (
@@ -139,6 +209,18 @@ export function VideoPanel({
         </div>
       )}
       <div ref={controls}>
+        <button
+          className="screen-toggle"
+          disabled={choosing || (!call.display && (!connected || !!presenter))}
+          onClick={share}
+        >
+          {call.display ? <MonitorOff /> : <MonitorUp />}
+          {call.display
+            ? "Parar apresentação"
+            : choosing
+              ? "Selecionando…"
+              : "Compartilhar tela"}
+        </button>
         <button
           className="camera"
           disabled={busy || (!call.camera && !connected)}
@@ -155,7 +237,7 @@ export function VideoPanel({
           <Settings2 />
           Dispositivos
         </button>
-        {(visible.length > 0 || full) && (
+        {(presenter || visible.length > 0 || full) && (
           <button
             title={full ? "Sair da tela cheia" : "Ampliar chamada"}
             onClick={async () => {

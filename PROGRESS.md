@@ -1,3 +1,9 @@
+# Bather 0.4.1 • apresentação
+
+Entre no áudio da sala ou aceite uma conversa por proximidade. Clique em Compartilhar tela e escolha no navegador uma aba, janela ou monitor disponível. Todos os participantes da chamada, inclusive quem entrar depois, verão o conteúdo escolhido. Prefira compartilhar apenas a janela necessária. O som do sistema não é transmitido.
+
+Um participante apresenta por vez. Use Ampliar chamada para tela cheia. Clique em Parar apresentação ou encerre pelo navegador para liberar a apresentação sem finalizar o áudio e a câmera. Ao sair da chamada, a captura é encerrada. O modo individual offline não oferece essa função.
+
 # Bather 0.4.0 • salas de reunião
 
 Use Ambientes ou caminhe até uma porta. A Diretoria (6 lugares) exige que o administrador abra a sala e convide os demais. A Sala de reunião (10) é pública. Na Sala de foco (4), a primeira pessoa entra livremente e as seguintes usam Solicitar entrada. O botão no alto do mapa exibe ocupação e pedidos.

@@ -1,5 +1,9 @@
 # Decisões técnicas
 
+## Versão 0.4.1
+
+O navegador solicita captura de vídeo sem áudio por getDisplayMedia. O servidor coordena uma reserva de apresentação por chamada antes da publicação. No modo WebRTC direto, o segundo transceptor de vídeo transporta a tela e o primeiro continua dedicado à câmera. O LiveKit opcional usa a fonte ScreenShare. Parar a faixa pelo navegador libera a reserva, assim como sair ou ser removido da conversa. A captura não é gravada.
+
 ## Versão 0.4.0
 
 O servidor verifica a transição de zona antes de aplicar um movimento. A ocupação e as permissões duram até o esvaziamento da sala. A autorização é por conexão e a remoção bloqueia a conta até novo convite. O canal room recebe knock, invite, deny, lock e remove. O ingresso de mídia é explícito via voice/meeting e deriva da posição validada. Uma única conversa por sala substitui a regra de distância nas três salas. Ao mudar de zona, desconectar ou ser removido, o jogador sai da mídia. O limite de 30 contas simultâneas é de admissão, sem garantia de desempenho.

@@ -615,6 +615,47 @@ main:has(.voice) aside {
 .voice:fullscreen video {
   object-fit: contain;
 }
+.voice .screen-toggle {
+  color: var(--mint);
+}
+.voice:has(.presentation) {
+  width: min(94vw, 790px);
+  max-width: 94vw;
+}
+.voice .presentation {
+  flex-direction: column;
+  padding: 6px 0;
+}
+.presentation strong {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--mint);
+}
+.presentation video {
+  width: 100%;
+  height: min(39vh, 430px);
+  object-fit: contain;
+  background: #070b14;
+  border-radius: 10px;
+}
+.voice:has(.presentation) figure {
+  width: min(15vw, 118px);
+}
+.voice:fullscreen:has(.presentation) {
+  width: 100%;
+  max-width: none;
+  justify-content: flex-start;
+}
+.voice:fullscreen .presentation {
+  flex: 1;
+  min-height: 160px;
+}
+.voice:fullscreen .presentation video {
+  flex: 1;
+  min-height: 0;
+  height: 0;
+}
 .room-tools {
   position: absolute;
   z-index: 3;

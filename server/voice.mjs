@@ -13,6 +13,7 @@ function info(s) {
     name: s.player.name,
     muted: !!s.muted,
     camera: !!s.camera,
+    presenting: s.voice?.presenter === s,
     ready: !!s.audioReady,
   };
 }
@@ -42,6 +43,7 @@ export function createVoice(online, env = process.env) {
     const r = s.voice;
     if (!r) return;
     r.members.delete(s);
+    if (r.presenter === s) r.presenter = null;
     r.far.delete(s);
     s.voice = null;
     s.audioReady = false;
@@ -79,7 +81,11 @@ export function createVoice(online, env = process.env) {
           canSubscribe: true,
           canPublish: true,
           canPublishData: false,
-          canPublishSources: [TrackSource.MICROPHONE, TrackSource.CAMERA],
+          canPublishSources: [
+            TrackSource.MICROPHONE,
+            TrackSource.CAMERA,
+            TrackSource.SCREEN_SHARE,
+          ],
         });
         token = await t.toJwt();
       }
@@ -179,6 +185,18 @@ export function createVoice(online, env = process.env) {
       return;
     }
     if (!r || r.id !== q.id) return;
+    if (q.op === "present" && s.audioReady) {
+      if (q.value === true) {
+        const granted = !r.presenter || r.presenter === s;
+        if (granted) r.presenter = s;
+        send(s, { event: "presentation", id: r.id, granted });
+        if (granted) sync(r);
+      } else if (q.value === false && r.presenter === s) {
+        r.presenter = null;
+        sync(r);
+      }
+      return;
+    }
     if (q.op === "ready") {
       s.audioReady = true;
       sync(r);

@@ -6,6 +6,7 @@ import type { Room } from "livekit-client";
 import { VideoPanel } from "./video";
 
 export type Participant = {
+  presenting: boolean;
   camera: boolean;
   name: string;
   uid: string;
@@ -26,6 +27,7 @@ type Invite = {
   group?: Participant[];
 };
 export type VoiceMessage =
+  | { event: "presentation"; id: string; granted: boolean }
   | Joined
   | Invite
   | { event: "members"; id: string; members: Participant[] }
@@ -44,6 +46,95 @@ type Level = {
 };
 
 export class AudioCall {
+  screens = new Map<string, MediaStreamTrack>();
+  display?: MediaStreamTrack;
+  private pendingDisplay?: MediaStreamTrack;
+  private claimTimer?: number;
+  async share() {
+    if (this.closed || this.pendingDisplay || this.display) return;
+    const stream = await navigator.mediaDevices.getDisplayMedia({
+      video: { frameRate: { ideal: 15, max: 30 } },
+      audio: false,
+    });
+    const track = stream.getVideoTracks()[0];
+    if (
+      this.closed ||
+      this.pendingDisplay ||
+      this.display ||
+      track.readyState === "ended"
+    ) {
+      track.stop();
+      return;
+    }
+    this.pendingDisplay = track;
+    track.onended = () => {
+      if (track === this.display || track === this.pendingDisplay)
+        this.stopShare();
+    };
+    this.claimTimer = window.setTimeout(() => this.stopShare(), 8000);
+    this.send("present", { value: true });
+  }
+  async granted(allowed: boolean) {
+    const track = this.pendingDisplay;
+    if (!track || this.closed || !this.group) return;
+    clearTimeout(this.claimTimer);
+    if (!allowed) {
+      this.stopShare();
+      this.options.message?.("Outra pessoa já está apresentando.");
+      return;
+    }
+    this.pendingDisplay = undefined;
+    this.display = track;
+    this.screens.set(this.group.uid, track);
+    this.changed();
+    try {
+      if (this.live) {
+        const { Track } = await import("livekit-client");
+        if (this.display === track)
+          await this.live.localParticipant.publishTrack(track, {
+            source: Track.Source.ScreenShare,
+          });
+      } else {
+        await Promise.all(
+          [...this.links.values()].map((pc) =>
+            this.screenChannel(pc)?.sender.replaceTrack(track),
+          ),
+        );
+      }
+    } catch {
+      if (this.display === track) {
+        this.stopShare();
+        this.options.message?.("Não foi possível transmitir a tela.");
+      }
+    }
+  }
+  private screenChannel(pc: RTCPeerConnection) {
+    return pc
+      .getTransceivers()
+      .filter((t) => t.receiver.track.kind === "video")[1];
+  }
+  stopShare() {
+    clearTimeout(this.claimTimer);
+    this.pendingDisplay?.stop();
+    this.pendingDisplay = undefined;
+    const track = this.display;
+    this.display = undefined;
+    track?.stop();
+    if (this.group) this.screens.delete(this.group.uid);
+    if (track && !this.closed) {
+      if (this.live)
+        void this.live.localParticipant.unpublishTrack(track).catch(() => {});
+      else
+        for (const pc of this.links.values())
+          void this.screenChannel(pc)
+            ?.sender.replaceTrack(null)
+            .catch(() => {});
+    }
+    if (!this.closed) {
+      this.send("present", { value: false });
+      this.changed();
+    }
+  }
   camera?: MediaStreamTrack;
   videos = new Map<string, MediaStreamTrack>();
   changed = () => {};
@@ -173,16 +264,17 @@ export class AudioCall {
       this.audio.delete(uid);
     }
   }
-  attach(uid: string, track: MediaStreamTrack) {
+  attach(uid: string, track: MediaStreamTrack, screen = false) {
     if (
       track.kind === "video" &&
       !this.closed &&
       this.group?.members.some((m) => m.uid === uid)
     ) {
-      this.videos.set(uid, track);
+      const tracks = screen ? this.screens : this.videos;
+      tracks.set(uid, track);
       track.onended = () => {
-        if (this.videos.get(uid) === track) {
-          this.videos.delete(uid);
+        if (tracks.get(uid) === track) {
+          tracks.delete(uid);
           this.changed();
         }
       };
@@ -238,10 +330,18 @@ export class AudioCall {
         const { Room, RoomEvent, Track } = await import("livekit-client");
         if (this.closed) return;
         const live = (this.live = new Room());
-        live.on(RoomEvent.TrackSubscribed, (track, _, p) =>
-          this.attach(p.identity, track.mediaStreamTrack),
+        live.on(RoomEvent.TrackSubscribed, (track, pub, p) =>
+          this.attach(
+            p.identity,
+            track.mediaStreamTrack,
+            pub.source === Track.Source.ScreenShare,
+          ),
         );
         live.on(RoomEvent.TrackUnsubscribed, (track, _, p) => {
+          if (this.screens.get(p.identity) === track.mediaStreamTrack) {
+            this.screens.delete(p.identity);
+            this.changed();
+          }
           if (this.videos.get(p.identity) === track.mediaStreamTrack) {
             this.videos.delete(p.identity);
             this.changed();
@@ -279,10 +379,12 @@ export class AudioCall {
       ...this.audio.keys(),
       ...this.links.keys(),
       ...this.videos.keys(),
+      ...this.screens.keys(),
     ]))
       if (!members.some((m) => m.uid === uid)) {
         this.remove(uid);
         this.videos.delete(uid);
+        this.screens.delete(uid);
         this.links.get(uid)?.close();
         this.links.delete(uid);
       }
@@ -293,7 +395,8 @@ export class AudioCall {
       const pc = new RTCPeerConnection({ iceServers: [] });
       this.links.set(m.uid, pc);
       pc.ontrack = (e) => {
-        if (this.links.get(m.uid) === pc) this.attach(m.uid, e.track);
+        if (this.links.get(m.uid) === pc)
+          this.attach(m.uid, e.track, this.screenChannel(pc) === e.transceiver);
       };
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === "failed" && !this.closed)
@@ -303,6 +406,7 @@ export class AudioCall {
       if (g.uid < m.uid) {
         // Reserve video without asking for camera permission.
         pc.addTransceiver(this.camera ?? "video", { direction: "sendrecv" });
+        pc.addTransceiver(this.display ?? "video", { direction: "sendrecv" });
         void this.negotiate(m.uid);
       }
     }
@@ -328,6 +432,11 @@ export class AudioCall {
           video.direction = "sendrecv";
           if (this.camera) await video.sender.replaceTrack(this.camera);
         }
+        const screen = this.screenChannel(pc);
+        if (screen) {
+          screen.direction = "sendrecv";
+          if (this.display) await screen.sender.replaceTrack(this.display);
+        }
       }
       await pc.setLocalDescription();
       if (pc.iceGatheringState !== "complete")
@@ -350,6 +459,8 @@ export class AudioCall {
   close() {
     if (this.closed) return;
     this.closed = true;
+    this.stopShare();
+    this.screens.clear();
     this.mic?.stop();
     this.camera?.stop();
     this.videos.clear();
@@ -416,6 +527,8 @@ export function Voice({
   useEffect(() => {
     options.voice = (m) => {
       const a = call.current;
+      if (m.event === "presentation" && a?.group?.id === m.id)
+        void a.granted(m.granted);
       if (m.event === "incoming" || m.event === "outgoing") setInvite(m);
       if (m.event === "cancel" || m.event === "error") {
         setInvite(undefined);
