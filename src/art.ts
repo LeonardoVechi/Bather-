@@ -1,5 +1,6 @@
-﻿import { objects } from "./map.ts";
-export function office() {
+﻿import { layout, walls, type Layout } from "./layout.ts";
+export function office(map: Layout = layout) {
+  const objects = [...walls, ...map.items];
   const canvas = document.createElement("canvas");
   canvas.width = 768;
   canvas.height = 480;
@@ -90,6 +91,21 @@ export function office() {
     r(x + 11, y + 3, 4, 5, ink);
   }
   woodFloor();
+  if (map.floor === 3) {
+    for (let x = 0; x < 768; x += 16)
+      for (let y = 0; y < 480; y += 16) {
+        r(x, y, 16, 16, "#adbab9");
+        r(x, y, 15, 15, (x + y) % 32 ? "#dee5df" : "#cedbd6");
+      }
+  } else if (map.floor)
+    r(0, 0, 768, 480, map.floor === 1 ? "#fff2c68c" : "#351c3288");
+  const [wall, trim] = [
+    ["#51506a", "#8d889d"],
+    ["#2a5674", "#6fb5cf"],
+    ["#9b5040", "#df9265"],
+    ["#436858", "#93b69c"],
+  ][map.wall];
+
   rug(58, 60, 140, 82, "#965366", "#ffb18a");
   rug(282, 53, 203, 93, "#4b7695", "#8bcac5");
   rug(529, 53, 211, 91, "#75709a", "#b3add5");
@@ -114,8 +130,8 @@ export function office() {
         H = h * 16;
       r(a + 3, b + 5, W, H, shadow);
       r(a, b, W, H, ink);
-      r(a + 2, b + 2, W - 4, H - 6, "#51506a");
-      r(a + 2, b + 2, W - 4, 4, "#8d889d");
+      r(a + 2, b + 2, W - 4, H - 6, wall);
+      r(a + 2, b + 2, W - 4, 4, trim);
       r(a + 2, b + H - 5, W - 4, 2, "#373651");
     }
   for (const x of [24, 132, 292, 414, 548, 655]) {
@@ -159,6 +175,20 @@ export function office() {
       b = y * 16,
       W = w * 16;
     if (kind === "wall") continue;
+    if (kind === "vase") {
+      r(a + 2, b + 3, 12, 12, ink);
+      r(a + 4, b + 4, 8, 9, "#95d8e2");
+      r(a + 6, b - 9, 4, 13, "#287854");
+      for (const [x, y] of [
+        [0, -7],
+        [9, -6],
+        [4, -14],
+      ]) {
+        r(a + x, b + y, 7, 7, "#df467d");
+        r(a + x + 2, b + y + 2, 3, 3, "#ffe09a");
+      }
+      continue;
+    }
     if (kind === "plant") {
       plant(a + 8, b + 14);
       continue;

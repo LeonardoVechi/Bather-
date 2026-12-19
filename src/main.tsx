@@ -1,4 +1,5 @@
-﻿import { Wardrobe } from "./wardrobe";
+﻿import { Editor } from "./editor";
+import { Wardrobe } from "./wardrobe";
 import { defaultLook, validLook } from "./look";
 import { Chat } from "./chat";
 import { MessageCircle } from "lucide-react";
@@ -42,6 +43,7 @@ const colors = [
   "#ffc84a",
 ];
 function App({ member }: { member: Member | null }) {
+  const [, revision] = useState(-1);
   const [unread, setUnread] = useState(0);
   const [zones, setZones] = useState<RoomInfo[]>([]);
   const [door, setDoor] = useState<MeetingEvent["door"]>();
@@ -88,6 +90,10 @@ function App({ member }: { member: Member | null }) {
     [labels, setLabels] = useState(true),
     [full, setFull] = useState(false);
   const settings = useRef<Options>({
+    layoutEvent: (e) => {
+      if (e.layout) revision(e.layout.version);
+      if (e.saved) settings.current.message?.("Mapa salvo para todos.");
+    },
     meeting: (event) => {
       if (event.rooms) setZones(event.rooms);
       if (event.requests) setRequests(event.requests);
@@ -247,7 +253,7 @@ function App({ member }: { member: Member | null }) {
         )}
         <div id="map" ref={mount} />
         {rooms.map(([n], i) => (
-          <button key={n} className="place" hidden onClick={() => travel(i)}>
+          <button key={i} className="place" hidden onClick={() => travel(i)}>
             {n}
             {zones[i] && (
               <span title={modes[i]}>
@@ -329,6 +335,7 @@ function App({ member }: { member: Member | null }) {
         </div>
       </footer>
       <dialog
+        className={panel === "Editar ambientes" ? "wide" : ""}
         ref={dialog}
         onCancel={() => setPanel("")}
         onClick={(e) => {
@@ -452,6 +459,16 @@ function App({ member }: { member: Member | null }) {
                 Meu personagem
                 <ArrowRight />
               </button>
+              {member?.admin && (
+                <button
+                  className="row edit-office"
+                  onClick={() => setPanel("Editar ambientes")}
+                >
+                  <Map />
+                  Editar ambientes
+                  <ArrowRight />
+                </button>
+              )}
               {member?.admin && location.hostname === "127.0.0.1" && (
                 <button
                   className="row"
@@ -482,7 +499,7 @@ function App({ member }: { member: Member | null }) {
                 </>
               )}
               <p>
-                Bather 0.4.3 ·{" "}
+                Bather 0.5.0 ·{" "}
                 {member
                   ? member.admin
                     ? "Administrador"
@@ -494,6 +511,13 @@ function App({ member }: { member: Member | null }) {
           {panel === "Convidar colaborador" && <Invite />}
           {panel === "Acesso em rede" && <Network />}
           {error && <p role="alert">{error}</p>}
+          {member?.admin && panel === "Editar ambientes" && (
+            <Editor
+              options={settings.current}
+              players={players}
+              close={() => setPanel("")}
+            />
+          )}
           {panel === "Meu personagem" && (
             <Wardrobe
               name={name}

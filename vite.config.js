@@ -19,6 +19,8 @@ export default defineConfig({
         await mkdir(folder, { recursive: true, mode: 0o700 });
         const auth = await openAuth(folder);
         const { attachOffice } = await import("./server/office.mjs");
+        const { loadLayout } = await import("./server/layout.mjs");
+        await loadLayout(auth.db);
         const stop = attachOffice(
           server.httpServer,
           auth.session,

@@ -50,3 +50,7 @@ O cadastro por convite vincula e-mail e código em transação. Senhas usam Argo
 
 O WebSocket autenticado identifica o autor. A conversa privada usa o par ordenado de UUIDs das contas. O servidor consulta a lista de membros e valida a ocupação da sala a cada operação. O chat de reunião mantém até 100 mensagens em memória por sala até ela esvaziar. O histórico geral e privado fica no PGlite local, sem expiração automática ou criptografia de ponta a ponta. A interface consulta as últimas 100 mensagens de cada conversa.
 
+## Mapa compartilhado na versão 0.5.0
+
+O servidor carrega a linha única de office_layout no PGlite antes de aceitar conexões. O editor envia uma versão do mapa pelo WebSocket autenticado. O servidor exige administrador e a versão atual, valida nomes, catálogo, dimensões, ocupação e acessibilidade e suspende o movimento durante a gravação. Após salvar, distribui mapa e posição de cada jogador. O cliente reconstrói a textura, as colisões e as cadeiras. Os índices das salas continuam sendo usados pelo chat, áudio e permissões.
+

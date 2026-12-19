@@ -1,5 +1,5 @@
 export type Point = { x: number; y: number };
-export const rooms = [
+export const rooms: [string, number, number][] = [
   ["Diretoria", 7, 8],
   ["Sala de reunião", 24, 8],
   ["Sala de foco", 40, 8],
@@ -7,7 +7,7 @@ export const rooms = [
   ["Café", 7, 23],
   ["Recepção", 24, 23],
   ["Descanso", 40, 23],
-] as const;
+];
 export const locationAt = ({ x, y }: Point) =>
   y <= 10
     ? x < 15
@@ -22,13 +22,14 @@ export const locationAt = ({ x, y }: Point) =>
         : x < 33
           ? 5
           : 6;
-export const objects: {
+export type Item = {
   kind: string;
   x: number;
   y: number;
   w: number;
   h: number;
-}[] = [];
+};
+export const objects: Item[] = [];
 const solid = new Set<number>();
 export const seats = new Set<number>();
 export const id = ({ x, y }: Point) => y * 48 + x;
@@ -104,6 +105,12 @@ for (const [x, y] of [
   [35, 9],
 ])
   add("plant", x, y);
+export function replaceObjects(items: Item[]) {
+  objects.length = 0;
+  solid.clear();
+  seats.clear();
+  for (const { kind, x, y, w, h } of items) add(kind, x, y, w, h);
+}
 export const free = (p: Point) =>
   p.x >= 0 && p.x < 48 && p.y >= 0 && p.y < 30 && !solid.has(id(p));
 export function path(start: Point, end: Point) {

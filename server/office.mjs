@@ -1,3 +1,5 @@
+import { layout } from "../src/layout.ts";
+import { createEditor } from "./layout.mjs";
 import { createChat } from "./chat.mjs";
 import { WebSocketServer } from "ws";
 import { randomUUID } from "node:crypto";
@@ -27,6 +29,7 @@ export function presence(manual, last, now) {
 export function attachOffice(server, session, directory, db) {
   const hub = new WebSocketServer({ noServer: true, maxPayload: 16384 });
   const online = new Map();
+  const editor = createEditor(db, online);
   const voice = createVoice(online);
   const meetings = createRooms(online, voice);
   const chat = createChat(db, online, meetings.roomOf);
@@ -66,7 +69,7 @@ export function attachOffice(server, session, directory, db) {
       sit: false,
       next: 0,
     };
-    if (!old) {
+    if (!old && !editor.saving) {
       const taken = new Set(Array.from(online.values(), (s) => id(s.player)));
       for (const y of [16, 13, 19, 12, 20, 11]) {
         for (const x of [
@@ -128,7 +131,7 @@ export function attachOffice(server, session, directory, db) {
         dirty = true;
       }
     };
-    ws.send(JSON.stringify({ self: p }));
+    ws.send(JSON.stringify({ self: p, layout }));
     chat.sync(ws);
     dirty = true;
     let since = 0,
@@ -147,6 +150,7 @@ export function attachOffice(server, session, directory, db) {
       } catch {
         return ws.close(4002);
       }
+      if (q?.type === "layout") return editor.save(ws, q.layout);
       if (q?.type === "chat") {
         active = now;
         return chat.handle(ws, q, now);
@@ -188,7 +192,7 @@ export function attachOffice(server, session, directory, db) {
         ws.send(msg);
       } else if (q?.type !== "active") {
         const next = { ...p };
-        if (move(next, q, now)) {
+        if (!editor.saving && move(next, q, now)) {
           if (
             locationAt(next) !== locationAt(p) &&
             !meetings.enter(ws, locationAt(next), now)

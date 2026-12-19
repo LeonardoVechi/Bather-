@@ -84,3 +84,9 @@ O chat da sala inclui todos os ocupantes, mesmo sem áudio. Quem entrar depois t
 
 Abra Meu personagem pelo retrato no rodapé. Escolha pele, cabelo, roupa, penteado, vestuário, óculos e chapéu. Confira as quatro direções e clique em Salvar. Fechar sem salvar descarta as alterações. O perfil acompanha a conta ou fica no navegador em modo local.
 
+# Bather 0.5.0 • editor de ambientes
+
+Entre com a conta de administrador e abra Configurações → Editar ambientes. Em Ferramenta, selecione um móvel para adicionar, escolha Remover peça ou clique na base de uma peça e depois no destino para movê-la. Os pontos verdes representam pessoas conectadas. Escolha os acabamentos globais e use Ambiente para renomear cada área.
+
+Desfazer e Restaurar padrão atuam no rascunho. Fechar descarta o rascunho. Salvar para todos publica o mapa e interrompe as rotas em andamento. A estrutura das paredes e as permissões dos sete ambientes permanecem fixas.
+

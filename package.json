@@ -1,12 +1,12 @@
 {
   "name": "bather",
-  "version": "0.4.3",
+  "version": "0.5.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --configLoader native --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
-    "test": "node --test test.mjs server/auth.test.mjs server/voice.test.mjs server/rooms.test.mjs server/chat.test.mjs",
+    "test": "node --test test.mjs server/auth.test.mjs server/voice.test.mjs server/rooms.test.mjs server/chat.test.mjs server/layout.test.mjs",
     "test:lan": "node --test server/network.test.mjs"
   },
   "dependencies": {

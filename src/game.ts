@@ -1,4 +1,5 @@
 import Phaser from "phaser";
+import { applyLayout, layout, type Layout } from "./layout";
 import { office, avatar } from "./art";
 import { type Point, rooms, id, free, path, seats, locationAt } from "./map";
 export const states = ["Disponível", "Ausente", "Ocupado", "Em reunião"];
@@ -16,6 +17,11 @@ export type Peer = Point & {
   sit: boolean;
 };
 export type Options = {
+  layoutEvent?: (data: {
+    layout?: Layout;
+    layoutError?: string;
+    saved?: boolean;
+  }) => void;
   chat?: (data: import("./chat").ChatEvent) => void;
   meeting?: (data: import("./meetings").MeetingEvent) => void;
   voice?: (message: import("./voice").VoiceMessage) => void;
@@ -97,6 +103,8 @@ export function start(
       )
         opt.meeting?.(data);
       if (data.roomMessage) opt.message?.(data.roomMessage);
+      if (data.layout) applyLayout(data.layout);
+      if (data.layout || data.layoutError) opt.layoutEvent?.(data);
       if (data.chat) opt.chat?.(data.chat);
       if (data.voice) opt.voice?.(data.voice);
       if (data.offline) opt.offline?.(data.offline);
@@ -124,6 +132,7 @@ export function start(
     ws.onclose = (e) => {
       if (disposed) return;
       ready = false;
+      opt.layoutEvent?.({ layoutError: "Desconectado" });
       opt.chat?.({ reset: true });
       opt.voice?.({ event: "end", reason: "Conexão interrompida" });
       keys.clear();
@@ -193,10 +202,14 @@ export function start(
   const labels = Array.from(document.querySelectorAll<HTMLElement>(".place"));
   const center = (p: Point) => [p.x * 16 + 8, p.y * 16 + 8];
   class Office extends Phaser.Scene {
+    background!: HTMLCanvasElement;
+    mapVersion = -1;
     player!: Phaser.GameObjects.Image;
     trail!: Phaser.GameObjects.Graphics;
     create() {
-      this.textures.addCanvas("office", office());
+      this.background = office();
+      this.mapVersion = layout.version;
+      this.textures.addCanvas("office", this.background);
       this.add.image(0, 0, "office").setOrigin(0);
       this.trail = this.add.graphics();
       this.player = this.add.image(0, 0, "__DEFAULT").setOrigin(0.5, 1);
@@ -219,6 +232,10 @@ export function start(
       });
     }
     update(time: number, dt: number) {
+      if (this.mapVersion !== layout.version) {
+        this.mapVersion = layout.version;
+        this.background.getContext("2d")!.drawImage(office(), 0, 0);
+      }
       if (opt.paused) keys.clear();
       if (opt.action) {
         const { uid: key, walk } = opt.action;
