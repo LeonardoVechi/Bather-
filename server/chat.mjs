@@ -19,6 +19,8 @@ export function createChat(db, online, roomOf) {
   }
   async function handle(s, q, now) {
     const key = q.key;
+    if (key === "general" && s.general === false)
+      return send(s, { error: "Acesso restrito." });
     const room = key === "room" ? roomOf(s) : undefined;
     const direct = s.contacts?.has(key);
     if (key !== "general" && !direct && !room)
@@ -66,6 +68,7 @@ export function createChat(db, online, roomOf) {
         );
       }
       for (const peer of online.values()) {
+        if (key === "general" && peer.general === false) continue;
         if (room && roomOf(peer) !== room) continue;
         if (direct && peer.chatid !== author && peer.chatid !== key) continue;
         send(peer, {

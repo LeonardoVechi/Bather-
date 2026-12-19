@@ -1,3 +1,4 @@
+import { audit } from "./team.mjs";
 import { createServer } from "node:https";
 import { networkInterfaces } from "node:os";
 import { BlockList } from "node:net";
@@ -118,7 +119,7 @@ export function network(auth, share, folder, getIP = wifi, port = 8443) {
         return res.end(html);
       }
       if (
-        /^\/api\/(me|register|login|profile|logout|logout-all|invite)$/.test(
+        /^\/api\/(me|register|login|profile|logout|logout-all|invite|team|password|recover|sessions)$/.test(
           req.url,
         )
       )
@@ -161,19 +162,25 @@ export function network(auth, share, folder, getIP = wifi, port = 8443) {
       res.end(JSON.stringify(data));
     };
     try {
-      if (
-        req.socket.encrypted ||
-        !trusted(req, req.method !== "GET") ||
-        !(await auth.session(req.headers.cookie))?.admin
-      )
+      const actor =
+        !req.socket.encrypted &&
+        trusted(req, req.method !== "GET") &&
+        (await auth.session(req.headers.cookie));
+      if (!actor?.admin)
         return send(403, { error: "Acesso reservado ao administrador local." });
       if (req.method === "POST") {
         if (working)
           return send(409, { error: "Aguarde a operação em andamento." });
         working = true;
         try {
-          if (req.url === "/api/network/start" && !info) await start();
-          if (req.url === "/api/network/stop") stop();
+          if (req.url === "/api/network/start" && !info) {
+            await start();
+            await audit(auth.db, actor.email, "Rede local ativada");
+          }
+          if (req.url === "/api/network/stop") {
+            stop();
+            await audit(auth.db, actor.email, "Rede local desativada");
+          }
         } finally {
           working = false;
         }

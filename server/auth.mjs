@@ -3,6 +3,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { argon2, randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { trusted } from "./origin.mjs";
+import { schema, sessionSQL, audit, team, prune } from "./team.mjs";
 const token = () => randomBytes(32).toString("hex");
 const hash = (s) => createHash("sha256").update(s).digest("hex");
 const derive = (message, salt) =>
@@ -32,8 +33,19 @@ export async function openAuth(folder) {
   let bootstrap = (await one("SELECT email FROM members LIMIT 1"))
     ? null
     : token();
-  let tries = 0,
-    reset = 0;
+  await db.exec(schema);
+  await prune(db);
+  const attempts = new Map();
+  const services = {};
+  const maintenance = setInterval(() => {
+    attempts.clear();
+  }, 60000);
+  const cleanup = setInterval(
+    () => prune(db).catch(() => console.error("Falha na retenção")),
+    3600000,
+  );
+  maintenance.unref();
+  cleanup.unref();
   async function handle(req, res) {
     res.setHeader("Content-Type", "application/json");
     res.setHeader("Cache-Control", "no-store");
@@ -49,14 +61,11 @@ export async function openAuth(folder) {
           /(?:^|; *)bather=([a-f0-9]{64})(?:;|$)/,
         )?.[1] || "",
       );
-      const user = await one(
-        "SELECT m.email,name,tone,look,admin FROM members m JOIN sessions s USING(email) WHERE s.key=$1 AND expires>now()",
-        [key],
-      );
       if (req.method === "GET" && url === "/api/me")
-        return send({ user, setup: !!bootstrap });
+        return send({ user: await one(sessionSQL, [key]), setup: !!bootstrap });
       if (!post) fail("Rota inválida", 404);
       let raw = "";
+      req.setEncoding("utf8");
       for await (const chunk of req) {
         raw += chunk;
         if (raw.length > 4096) fail("Dados muito grandes");
@@ -67,6 +76,9 @@ export async function openAuth(folder) {
       } catch {
         fail("Formato inválido");
       }
+      if (!data || typeof data !== "object" || Array.isArray(data))
+        fail("Formato inválido");
+      const user = await one(sessionSQL, [key]);
       const str = (k) => (typeof data?.[k] === "string" ? data[k] : "");
       const email = str("email").trim().toLowerCase(),
         name = str("name").trim(),
@@ -75,21 +87,78 @@ export async function openAuth(folder) {
         tone = str("tone");
       const validEmail =
         /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) && email.length <= 254;
-      if (url === "/api/login" || url === "/api/register") {
-        if (Date.now() > reset) {
-          tries = 0;
-          reset = Date.now() + 60000;
-        }
-        if (++tries > 20) fail("Aguarde um minuto e tente novamente.", 429);
-        if (!validEmail) fail("Informe um e-mail válido.");
+      if (
+        [
+          "/api/login",
+          "/api/register",
+          "/api/recover",
+          "/api/password",
+        ].includes(url)
+      ) {
+        const ip = req.socket.remoteAddress;
+        attempts.set(ip, (attempts.get(ip) || 0) + 1);
+        if (attempts.get(ip) > 20)
+          fail("Aguarde um minuto e tente novamente.", 429);
         if (password.length < 12 || password.length > 128)
           fail("Use de 12 a 128 caracteres na senha.");
+      }
+      if (url === "/api/password" || url === "/api/recover") {
+        const change = url === "/api/password";
+        const target = change ? user?.email : email;
+        if (!target) fail("Conta indisponível.", 401);
+        const m = await one(
+          "SELECT salt,digest FROM members WHERE email=$1 AND enabled",
+          [target],
+        );
+        if (
+          change &&
+          (!m ||
+            !timingSafeEqual(
+              await derive(str("current"), m.salt),
+              Buffer.from(m.digest, "hex"),
+            ))
+        )
+          fail("Senha atual inválida.", 401);
+        const salt = token(),
+          digest = (await derive(password, salt)).toString("hex");
+        await db.transaction(async (tx) => {
+          if (change) {
+            if (!(await tx.query(sessionSQL, [key])).rows.length)
+              fail("Entre novamente.", 401);
+          } else if (
+            !(
+              await tx.query(
+                "DELETE FROM resets WHERE email=$1 AND code=$2 AND expires>now() RETURNING email",
+                [target, hash(code)],
+              )
+            ).rows.length
+          )
+            fail("Código inválido ou expirado.");
+          await tx.query(
+            "UPDATE members SET salt=$2,digest=$3 WHERE email=$1 AND enabled",
+            [target, salt, digest],
+          );
+          await tx.query("DELETE FROM sessions WHERE email=$1", [target]);
+          await tx.query("DELETE FROM resets WHERE email=$1", [target]);
+          await audit(
+            tx,
+            target,
+            change ? "Senha alterada" : "Senha recuperada",
+          );
+        });
+        services.office?.revoke(target);
+        return send({ ok: true });
+      }
+      if (url === "/api/login" || url === "/api/register") {
+        if (!validEmail) fail("Informe um e-mail válido.");
+        let verified;
         if (url === "/api/register") {
           if (!name || name.length > 16) fail("Nome inválido.");
           const admin = !!bootstrap && bootstrap === code;
           const salt = token(),
             digest = (await derive(password, salt)).toString("hex");
           await db.transaction(async (tx) => {
+            let invitation;
             if (admin) {
               if (
                 bootstrap !== code ||
@@ -97,41 +166,71 @@ export async function openAuth(folder) {
                   .length
               )
                 fail("Código já utilizado.");
-            } else if (
-              !(
+            } else {
+              invitation = (
                 await tx.query(
-                  "DELETE FROM invites WHERE email=$1 AND code=$2 AND expires>now() RETURNING email",
+                  "DELETE FROM invites WHERE email=$1 AND code=$2 AND expires>now() RETURNING guest,department",
                   [email, hash(code)],
                 )
-              ).rows.length
-            )
-              fail("Convite inválido, expirado ou de outro e-mail.");
+              ).rows[0];
+              if (!invitation)
+                fail("Convite inválido, expirado ou de outro e-mail.");
+            }
             await tx.query(
-              "INSERT INTO members(email,name,salt,digest,admin) VALUES($1,$2,$3,$4,$5)",
-              [email, name, salt, digest, admin],
+              "INSERT INTO members(email,name,salt,digest,admin,department,position_name,general) VALUES($1,$2,$3,$4,$5,$6,$7,$8)",
+              [
+                email,
+                name,
+                salt,
+                digest,
+                admin,
+                invitation?.department ?? "Geral",
+                invitation?.guest ? "Visitante" : "Colaborador",
+                !invitation?.guest,
+              ],
             );
+            await audit(tx, email, "Cadastro");
           });
-          if (admin) bootstrap = null;
+          verified = digest;
+          if (admin) {
+            bootstrap = null;
+            void services.backups?.automatic();
+          }
         } else {
           const member = await one(
-            "SELECT salt,digest FROM members WHERE email=$1",
+            "SELECT salt,digest FROM members WHERE email=$1 AND enabled",
             [email],
           );
           const result = await derive(password, member?.salt || token());
           if (
             !member ||
             !timingSafeEqual(result, Buffer.from(member.digest, "hex"))
-          )
+          ) {
+            await audit(db, email, "Falha de login");
             fail("E-mail ou senha incorretos.", 401);
+          }
+          verified = member.digest;
         }
         const session = token();
         await db.query("DELETE FROM sessions WHERE expires<=now() OR key=$1", [
           key,
         ]);
-        await db.query(
-          "INSERT INTO sessions VALUES($1,$2,now()+interval '8 hours')",
-          [hash(session), email],
-        );
+        await db.transaction(async (tx) => {
+          if (
+            !(
+              await tx.query(
+                "UPDATE members SET last_login=now() WHERE email=$1 AND enabled AND digest=$2 RETURNING email",
+                [email, verified],
+              )
+            ).rows.length
+          )
+            fail("Entre novamente.", 401);
+          await tx.query(
+            "INSERT INTO sessions(key,email,expires) VALUES($1,$2,now()+interval '8 hours')",
+            [hash(session), email],
+          );
+          await audit(tx, email, "Login");
+        });
         res.setHeader(
           "Set-Cookie",
           "bather=" +
@@ -142,6 +241,57 @@ export async function openAuth(folder) {
         return send({ ok: true });
       }
       if (!user) fail("Entre novamente.", 401);
+      if (url === "/api/team")
+        return send(
+          await team({
+            db,
+            key,
+            data,
+            email,
+            fail,
+            token,
+            hash,
+            office: services.office,
+          }),
+        );
+      if (url === "/api/backup") {
+        if (!user.admin || req.socket.encrypted || !services.backups)
+          fail("Use a conta administrativa no servidor local.", 403);
+        let result;
+        try {
+          result = await services.backups.run(data);
+        } catch {
+          fail(
+            "Falha no backup. Verifique o arquivo, a chave e o espaço livre.",
+            500,
+          );
+        }
+        if (data.op !== "list")
+          await audit(
+            db,
+            user.email,
+            "Backup · " + data.op,
+            data.file || "manual",
+          );
+        return send(result);
+      }
+      if (url === "/api/sessions") {
+        if (str("sid")) {
+          await db.query(
+            "DELETE FROM sessions WHERE email=$1 AND sid::text=$2 AND key<>$3",
+            [user.email, str("sid"), key],
+          );
+          await audit(db, user.email, "Sessão revogada");
+        }
+        return send({
+          sessions: (
+            await db.query(
+              "SELECT sid,started,expires,key=$2 AS active FROM sessions WHERE email=$1 AND expires>now() ORDER BY started DESC",
+              [user.email, key],
+            )
+          ).rows,
+        });
+      }
       if (url === "/api/logout" || url === "/api/logout-all") {
         await db.query(
           url === "/api/logout"
@@ -160,10 +310,13 @@ export async function openAuth(folder) {
         if (await one("SELECT email FROM members WHERE email=$1", [email]))
           fail("Conta já cadastrada.");
         const invite = token();
+        const department = str("department").trim() || "Geral";
+        if (department.length > 40) fail("Departamento inválido.");
         await db.query(
-          "INSERT INTO invites VALUES($1,$2,now()+interval '24 hours') ON CONFLICT(email) DO UPDATE SET code=excluded.code,expires=excluded.expires",
-          [email, hash(invite)],
+          "INSERT INTO invites(email,code,expires,department,guest) VALUES($1,$2,now()+interval '24 hours',$3,$4) ON CONFLICT(email) DO UPDATE SET code=excluded.code,expires=excluded.expires,department=excluded.department,guest=excluded.guest",
+          [email, hash(invite), department, data.guest === "on"],
         );
+        await audit(db, user.email, "Convite", email);
         return send({ code: invite });
       } else if (url === "/api/profile") {
         const look = data.look === undefined ? user.look : data.look;
@@ -188,15 +341,27 @@ export async function openAuth(folder) {
     }
   }
   const session = (cookie) =>
-    one(
-      "SELECT m.email,chatid,name,tone,look,admin FROM members m JOIN sessions s USING(email) WHERE s.key=$1 AND expires>now()",
-      [hash(cookie?.match(/(?:^|; *)bather=([a-f0-9]{64})(?:;|$)/)?.[1] || "")],
-    );
+    one(sessionSQL, [
+      hash(cookie?.match(/(?:^|; *)bather=([a-f0-9]{64})(?:;|$)/)?.[1] || ""),
+    ]);
   const directory = async () =>
     (
       await db.query(
-        "SELECT email,chatid,name,tone,look FROM members ORDER BY name",
+        "SELECT email,chatid,name,tone,look FROM members WHERE enabled ORDER BY name",
       )
     ).rows;
-  return { db, handle, session, directory, bootstrap, close: () => db.close() };
+  return {
+    db,
+    handle,
+    session,
+    directory,
+    bootstrap,
+    services,
+    close: async () => {
+      clearInterval(maintenance);
+      clearInterval(cleanup);
+      await services.backups?.close();
+      await db.close();
+    },
+  };
 }

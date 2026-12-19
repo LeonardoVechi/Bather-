@@ -4,6 +4,9 @@ export type Member = {
   name: string;
   email: string;
   admin: boolean;
+  role: string;
+  general: boolean;
+  department: string;
   tone: string;
   look: string;
 };
@@ -30,6 +33,7 @@ export function Access({
   const [account, setAccount] = useState<Member | null>(null),
     [ready, setReady] = useState(false),
     [setup, setSetup] = useState(false),
+    [recover, setRecover] = useState(false),
     [join, setJoin] = useState(false),
     [err, setErr] = useState(""),
     [busy, setBusy] = useState(false);
@@ -77,9 +81,11 @@ export function Access({
             ? "Conectando…"
             : setup
               ? "Primeiro acesso"
-              : join
-                ? "Ativar convite"
-                : "Entrar no escritório"}
+              : recover
+                ? "Recuperar acesso"
+                : join
+                  ? "Ativar convite"
+                  : "Entrar no escritório"}
         </h1>
         {ready && (
           <form
@@ -89,7 +95,7 @@ export function Access({
               setErr("");
               try {
                 await api(
-                  register ? "register" : "login",
+                  recover ? "recover" : register ? "register" : "login",
                   Object.fromEntries(new FormData(e.currentTarget)),
                 );
                 location.reload();
@@ -99,6 +105,12 @@ export function Access({
               }
             }}
           >
+            {recover && (
+              <label>
+                Use o código fornecido pelo administrador
+                <input name="code" required autoComplete="off" />
+              </label>
+            )}
             {register && (
               <>
                 <p>
@@ -126,22 +138,42 @@ export function Access({
               />
             </label>
             <label>
-              Senha
+              {recover ? "Nova senha" : "Senha"}
               <input
                 name="password"
                 type="password"
                 placeholder={register ? "Mínimo de 12 caracteres" : ""}
                 minLength={12}
                 maxLength={128}
-                autoComplete={register ? "new-password" : "current-password"}
+                autoComplete={
+                  recover || register ? "new-password" : "current-password"
+                }
                 required
               />
             </label>
             <button className="save" disabled={busy}>
-              {busy ? "Aguarde…" : register ? "Criar conta" : "Entrar"}{" "}
+              {busy
+                ? "Aguarde…"
+                : recover
+                  ? "Salvar nova senha"
+                  : register
+                    ? "Criar conta"
+                    : "Entrar"}{" "}
               <ArrowRight />
             </button>
-            {!setup && (
+            {!setup && !join && (
+              <button
+                type="button"
+                className="switch"
+                onClick={() => {
+                  setErr("");
+                  setRecover(!recover);
+                }}
+              >
+                {recover ? "Voltar ao login" : "Esqueci minha senha"}
+              </button>
+            )}
+            {!setup && !recover && (
               <button
                 type="button"
                 className="switch"
@@ -165,6 +197,7 @@ export function Invite() {
     [error, setError] = useState("");
   return (
     <form
+      className="manage"
       onSubmit={async (e) => {
         e.preventDefault();
         setCode("");
@@ -196,6 +229,21 @@ export function Invite() {
           onChange={() => setCode("")}
         />
       </label>
+      <label>
+        Departamento
+        <input
+          name="department"
+          defaultValue="Geral"
+          maxLength={40}
+          onChange={() => setCode("")}
+        />
+      </label>
+      <p>
+        <label>
+          <input type="checkbox" name="guest" onChange={() => setCode("")} />{" "}
+          Visitante sem acesso ao chat geral
+        </label>
+      </p>
       <button className="save">Gerar convite</button>
       {code && (
         <>

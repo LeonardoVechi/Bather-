@@ -27,6 +27,9 @@ export default defineConfig({
           auth.directory,
           auth.db,
         );
+        auth.services.office = stop;
+        const { openBackups } = await import("./server/backups.mjs");
+        auth.services.backups = await openBackups(auth.db, join(folder, ".."));
         const close = server.close.bind(server);
         const { network } = await import("./server/network.mjs");
         const lan = network(auth, stop.share, join(folder, "..", "tls"));

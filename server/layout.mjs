@@ -1,3 +1,4 @@
+import { audit } from "./team.mjs";
 import {
   applyLayout,
   layout,
@@ -36,10 +37,14 @@ export function createEditor(db, online) {
     const next = { items, names, floor, wall, version: layout.version + 1 };
     saving = true;
     try {
-      await db.query(
-        "INSERT INTO office_layout VALUES(true,$1) ON CONFLICT(singleton) DO UPDATE SET data=excluded.data",
-        [JSON.stringify(next)],
-      );
+      await db.transaction(async (tx) => {
+        await tx.query(
+          "INSERT INTO office_layout VALUES(true,$1) ON CONFLICT(singleton) DO UPDATE SET data=excluded.data",
+          [JSON.stringify(next)],
+        );
+        if (ws.identity)
+          await audit(tx, ws.identity, "Mapa publicado", String(next.version));
+      });
       applyLayout(next);
       for (const s of online.values())
         reply(s, { layout: next, self: s.player, saved: s === ws });

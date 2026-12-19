@@ -90,3 +90,7 @@ Entre com a conta de administrador e abra Configurações → Editar ambientes. 
 
 Desfazer e Restaurar padrão atuam no rascunho. Fechar descarta o rascunho. Salvar para todos publica o mapa e interrompe as rotas em andamento. A estrutura das paredes e as permissões dos sete ambientes permanecem fixas.
 
+# Bather 0.5.4 • Fase 1
+
+Passos 16 a 19 concluídos. Equipe, departamentos, permissões, sessões, recuperação, retenção e backups estão documentados em [FASE1.md](FASE1.md). Próximo passo previsto para a Fase 2 é a reconexão automática.
+

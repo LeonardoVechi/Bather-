@@ -88,6 +88,7 @@ export function attachOffice(server, session, directory, db) {
     ws.chatid = user.chatid;
     ws.identity = user.email;
     ws.admin = user.admin;
+    ws.general = user.general;
     let manual = "Disponível",
       active = performance.now(),
       lastReaction = -Infinity;
@@ -137,7 +138,7 @@ export function attachOffice(server, session, directory, db) {
     let since = 0,
       count = 0;
     ws.on("message", (raw) => {
-      if (online.get(user.email) !== ws) return;
+      if (online.get(user.email) !== ws || ws.readyState !== 1) return;
       const now = performance.now();
       if (now - since > 1000) {
         since = now;
@@ -244,6 +245,11 @@ export function attachOffice(server, session, directory, db) {
     for (const t of [tick, refresh, ping]) clearInterval(t);
     for (const s of hub.clients) s.terminate();
     hub.close();
+  };
+  stop.online = (email) => online.get(email)?.readyState === 1;
+  stop.revoke = (email) => {
+    online.get(email)?.close(4003, "expired");
+    void roster().catch(console.error);
   };
   stop.share = (https) => https.on("upgrade", upgrade);
   return stop;

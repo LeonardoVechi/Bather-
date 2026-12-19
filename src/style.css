@@ -879,3 +879,87 @@ dialog.wide {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+
+.manage {
+  overflow-wrap: anywhere;
+}
+.manage .actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  margin: 12px 0;
+}
+.manage button:not(.save) {
+  background: #29374d;
+  height: auto;
+  padding: 10px 14px;
+}
+.manage button:hover,
+.manage button[aria-pressed="true"] {
+  background: #24564f;
+  color: var(--mint);
+}
+.manage [role="status"] {
+  padding: 10px;
+  border-radius: 8px;
+  background: #253951;
+  margin: 10px 0;
+}
+.team-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1.1fr);
+  gap: 24px;
+  margin: 14px 0;
+}
+.directory {
+  display: grid;
+  gap: 6px;
+  max-height: 51vh;
+  overflow: auto;
+  grid-template-columns: minmax(0, 1fr);
+}
+.directory button {
+  display: grid;
+  gap: 5px;
+  justify-content: start;
+  text-align: left;
+  white-space: normal;
+}
+.manage small {
+  color: #c4cfe1;
+  font-size: 13px;
+}
+.manage select {
+  display: block;
+  color: white;
+  width: 100%;
+  background: #101826;
+  border: 1px solid #41516c;
+  border-radius: 8px;
+  padding: 11px;
+  margin: 6px 0 14px;
+}
+.manage input[type="checkbox"] {
+  display: inline;
+  width: auto;
+  margin: 0 6px 0 0;
+  accent-color: var(--mint);
+}
+.manage p {
+  display: block;
+  font-size: 13px;
+}
+.manage summary {
+  color: var(--mint);
+  cursor: pointer;
+  padding: 10px 0;
+}
+@media (max-width: 700px) {
+  .team-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .directory {
+    max-height: 22vh;
+  }
+}

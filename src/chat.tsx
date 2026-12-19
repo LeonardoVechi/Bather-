@@ -15,10 +15,12 @@ export type ChatEvent = {
   error?: string;
 };
 export function Chat({
+  general,
   options,
   open,
   count,
 }: {
+  general: boolean;
   options: Options;
   open: boolean;
   count: (n: number) => void;
@@ -26,7 +28,7 @@ export function Chat({
   const [contacts, setContacts] = useState<Contact[]>([]);
   const [me, setMe] = useState("");
   const [room, setRoom] = useState<number | null>(null);
-  const [key, choose] = useState("general");
+  const [key, choose] = useState(general ? "general" : "");
   const [messages, setMessages] = useState<Message[]>([]);
   const [unread, setUnread] = useState<Record<string, number>>({});
   const [error, setError] = useState("");
@@ -45,7 +47,7 @@ export function Chat({
         setRoom(null);
         setMessages([]);
         setUnread({});
-        choose("general");
+        choose(general ? "general" : "");
         setPending("");
         return;
       }
@@ -57,7 +59,7 @@ export function Chat({
         setRoom(e.room);
         setUnread((u) => ({ ...u, room: 0 }));
         if (key === "room") {
-          choose("general");
+          choose(general ? "general" : "");
           setMessages([]);
         }
       }
@@ -93,7 +95,7 @@ export function Chat({
     setError("");
     setLoading(true);
     setMessages([]);
-    if (!open || !me) return;
+    if (!open || !me || !key) return;
     const timer = setTimeout(
       () => options.emit?.({ type: "chat", key, op: "history" }),
       120,
@@ -106,7 +108,9 @@ export function Chat({
   if (!open) return null;
   if (!me) return <p>Aguardando conexão…</p>;
   const channels = [
-    { id: "general", name: "Geral · MedSafe" },
+    general
+      ? { id: "general", name: "Geral · MedSafe" }
+      : { id: "", name: "Escolha uma conversa" },
     ...(room === null
       ? []
       : [{ id: "room", name: "Sala · " + rooms[room][0] }]),
@@ -127,56 +131,62 @@ export function Chat({
         ))}
       </select>
       <small>
-        {key === "general"
-          ? "Todos os colaboradores"
-          : key === "room"
-            ? "Só ocupantes da sala · apagado ao esvaziar"
-            : "Conversa privada"}
+        {!key
+          ? "Selecione uma sala ou pessoa"
+          : key === "general"
+            ? "Todos os colaboradores"
+            : key === "room"
+              ? "Só ocupantes da sala · apagado ao esvaziar"
+              : "Conversa privada"}
       </small>
       <div className="chat-log" role="log" ref={list}>
-        {loading
-          ? "Carregando…"
-          : messages.length === 0
-            ? "Envie a primeira mensagem."
-            : messages.map((m, i) => (
-                <div key={i} className={m.author === me ? "own" : ""}>
-                  <small>
-                    {m.author === me ? "Você" : m.name} ·{" "}
-                    {new Date(m.sent).toLocaleString("pt-BR", {
-                      day: "2-digit",
-                      month: "2-digit",
-                      hour: "2-digit",
-                      minute: "2-digit",
-                    })}
-                  </small>
-                  {m.body}
-                </div>
-              ))}
+        {!key
+          ? null
+          : loading
+            ? "Carregando…"
+            : messages.length === 0
+              ? "Envie a primeira mensagem."
+              : messages.map((m, i) => (
+                  <div key={i} className={m.author === me ? "own" : ""}>
+                    <small>
+                      {m.author === me ? "Você" : m.name} ·{" "}
+                      {new Date(m.sent).toLocaleString("pt-BR", {
+                        day: "2-digit",
+                        month: "2-digit",
+                        hour: "2-digit",
+                        minute: "2-digit",
+                      })}
+                    </small>
+                    {m.body}
+                  </div>
+                ))}
       </div>
       {error && <span role="alert">{error}</span>}
-      <form
-        onSubmit={(e) => {
-          e.preventDefault();
-          const body = input.current?.value.trim();
-          if (!body || pending || loading) return;
-          setPending(key);
-          setError("");
-          options.emit?.({ type: "chat", op: "send", body, key });
-        }}
-      >
-        <input
-          key={key}
-          ref={input}
-          aria-label="Mensagem"
-          placeholder="Escreva uma mensagem…"
-          maxLength={1000}
-          readOnly={!!pending}
-          autoComplete="off"
-        />
-        <button title="Enviar mensagem" disabled={loading || !!pending}>
-          <Send size={18} />
-        </button>
-      </form>
+      {key && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            const body = input.current?.value.trim();
+            if (!body || pending || loading) return;
+            setPending(key);
+            setError("");
+            options.emit?.({ type: "chat", op: "send", body, key });
+          }}
+        >
+          <input
+            key={key}
+            ref={input}
+            aria-label="Mensagem"
+            placeholder="Escreva uma mensagem…"
+            maxLength={1000}
+            readOnly={!!pending}
+            autoComplete="off"
+          />
+          <button title="Enviar mensagem" disabled={loading || !!pending}>
+            <Send size={18} />
+          </button>
+        </form>
+      )}
     </div>
   );
 }

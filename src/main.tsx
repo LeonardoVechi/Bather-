@@ -1,4 +1,5 @@
-﻿import { Editor } from "./editor";
+﻿import { Team, Security, Backups } from "./admin";
+import { Editor } from "./editor";
 import { Wardrobe } from "./wardrobe";
 import { defaultLook, validLook } from "./look";
 import { Chat } from "./chat";
@@ -335,7 +336,9 @@ function App({ member }: { member: Member | null }) {
         </div>
       </footer>
       <dialog
-        className={panel === "Editar ambientes" ? "wide" : ""}
+        className={
+          panel === "Editar ambientes" || panel === "Equipe" ? "wide" : ""
+        }
         ref={dialog}
         onCancel={() => setPanel("")}
         onClick={(e) => {
@@ -351,6 +354,7 @@ function App({ member }: { member: Member | null }) {
           </h2>
           {member && (
             <Chat
+              general={member.general}
               options={settings.current}
               open={panel === "Chat"}
               count={setUnread}
@@ -469,6 +473,35 @@ function App({ member }: { member: Member | null }) {
                   <ArrowRight />
                 </button>
               )}
+              {member && (
+                <>
+                  <button
+                    className="row"
+                    onClick={() => setPanel("Senha e acessos")}
+                  >
+                    Senha e acessos
+                    <ArrowRight />
+                  </button>
+                  {(member.admin || member.role === "Gestor") && (
+                    <button
+                      className="row team-entry"
+                      onClick={() => setPanel("Equipe")}
+                    >
+                      Equipe
+                      <ArrowRight />
+                    </button>
+                  )}
+                  {member.admin && location.hostname === "127.0.0.1" && (
+                    <button
+                      className="row backup-entry"
+                      onClick={() => setPanel("Backups")}
+                    >
+                      Backups
+                      <ArrowRight />
+                    </button>
+                  )}
+                </>
+              )}
               {member?.admin && location.hostname === "127.0.0.1" && (
                 <button
                   className="row"
@@ -489,7 +522,9 @@ function App({ member }: { member: Member | null }) {
               )}
               {member && (
                 <>
-                  <p>{member.email}</p>
+                  <p>
+                    {member.email} · {member.department}
+                  </p>
                   <button className="row" onClick={() => exit()}>
                     Sair da conta
                   </button>
@@ -499,17 +534,25 @@ function App({ member }: { member: Member | null }) {
                 </>
               )}
               <p>
-                Bather 0.5.0 ·{" "}
+                Bather 0.5.4 ·{" "}
                 {member
                   ? member.admin
                     ? "Administrador"
-                    : "Colaborador"
+                    : member.role
                   : "Demonstração individual"}
               </p>
             </>
           )}
           {panel === "Convidar colaborador" && <Invite />}
           {panel === "Acesso em rede" && <Network />}
+          {member && panel === "Equipe" && (
+            <Team
+              member={member}
+              invite={() => setPanel("Convidar colaborador")}
+            />
+          )}
+          {member && panel === "Senha e acessos" && <Security />}
+          {member?.admin && panel === "Backups" && <Backups />}
           {error && <p role="alert">{error}</p>}
           {member?.admin && panel === "Editar ambientes" && (
             <Editor
