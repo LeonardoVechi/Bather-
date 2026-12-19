@@ -1,3 +1,4 @@
+import { createChat } from "./chat.mjs";
 import { WebSocketServer } from "ws";
 import { randomUUID } from "node:crypto";
 import { trusted } from "./origin.mjs";
@@ -23,17 +24,19 @@ export function move(p, q, now) {
 export function presence(manual, last, now) {
   return manual === "Disponível" && now - last >= 300000 ? "Ausente" : manual;
 }
-export function attachOffice(server, session, directory) {
+export function attachOffice(server, session, directory, db) {
   const hub = new WebSocketServer({ noServer: true, maxPayload: 16384 });
   const online = new Map();
   const voice = createVoice(online);
   const meetings = createRooms(online, voice);
+  const chat = createChat(db, online, meetings.roomOf);
   let dirty = false;
   async function roster() {
     const people = await directory();
     const offline = people
       .filter((m) => !online.has(m.email))
       .map(({ name, tone }) => ({ name, tone }));
+    for (const s of online.values()) chat.contacts(s, people);
     const msg = JSON.stringify({ offline });
     for (const s of online.values()) if (s.readyState === 1) s.send(msg);
   }
@@ -78,6 +81,7 @@ export function attachOffice(server, session, directory) {
       }
     }
     ws.player = p;
+    ws.chatid = user.chatid;
     ws.identity = user.email;
     ws.admin = user.admin;
     let manual = "Disponível",
@@ -119,6 +123,7 @@ export function attachOffice(server, session, directory) {
       }
     };
     ws.send(JSON.stringify({ self: p }));
+    chat.sync(ws);
     dirty = true;
     let since = 0,
       count = 0;
@@ -136,9 +141,14 @@ export function attachOffice(server, session, directory) {
       } catch {
         return ws.close(4002);
       }
+      if (q?.type === "chat") {
+        active = now;
+        return chat.handle(ws, q, now);
+      }
       if (q?.type === "voice") return voice.handle(ws, q, now);
       if (q?.type === "room") {
         meetings.handle(ws, q, now);
+        for (const client of online.values()) chat.sync(client);
         dirty = true;
         return;
       }
@@ -179,6 +189,7 @@ export function attachOffice(server, session, directory) {
           )
             return;
           Object.assign(p, next);
+          chat.sync(ws);
           ws.lastStep = now;
           dirty = true;
           if (ws.voice || ws.invite) voice.tick(now);

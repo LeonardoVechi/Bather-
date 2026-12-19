@@ -12,6 +12,7 @@ export function createRooms(online, voice) {
     requests: new Set(),
     passes: new Map(),
     removed: new Set(),
+    chat: [],
   }));
   const find = (uid) => [...online.values()].find((s) => s.player.uid === uid);
   const owner = (r) => r.occupants.values().next().value;
@@ -40,6 +41,7 @@ export function createRooms(online, voice) {
       clear(r);
       r.locked = false;
       r.removed.clear();
+      r.chat = [];
     } else if (wasOwner) {
       notify(find(owner(r)), "Você agora organiza a reunião.");
       inbox(r);
@@ -143,5 +145,11 @@ export function createRooms(online, voice) {
       notify(s, "Entrada liberada por um minuto.");
     }
   }
-  return { snapshot, enter, handle, disconnect };
+  return {
+    roomOf: (s) => configs.find((r) => r.occupants.has(s.player.uid)),
+    snapshot,
+    enter,
+    handle,
+    disconnect,
+  };
 }

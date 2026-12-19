@@ -23,6 +23,7 @@ export default defineConfig({
           server.httpServer,
           auth.session,
           auth.directory,
+          auth.db,
         );
         const close = server.close.bind(server);
         const { network } = await import("./server/network.mjs");

@@ -46,3 +46,7 @@ O cadastro por convite vincula e-mail e código em transação. Senhas usam Argo
 - O mapa fica em src/map.ts para compartilhar o mesmo modelo de dados com os testes. Em uma versão multiplayer, a validação de passos e acessos deverá ocorrer no servidor.
 - A versão distribuída usa vite-plugin-singlefile para embutir recursos. Não depende de CDN nem faz chamadas de API. O servidor Vite de desenvolvimento escuta apenas em loopback.
 - Os fontes e o arquivo de dependências estão no Git. O diretório dist é gerado por npm run build.
+## Chat na versão 0.4.2
+
+O WebSocket autenticado identifica o autor. A conversa privada usa o par ordenado de UUIDs das contas. O servidor consulta a lista de membros e valida a ocupação da sala a cada operação. O chat de reunião mantém até 100 mensagens em memória por sala até ela esvaziar. O histórico geral e privado fica no PGlite local, sem expiração automática ou criptografia de ponta a ponta. A interface consulta as últimas 100 mensagens de cada conversa.
+

@@ -15,6 +15,7 @@ export type Peer = Point & {
   sit: boolean;
 };
 export type Options = {
+  chat?: (data: import("./chat").ChatEvent) => void;
   meeting?: (data: import("./meetings").MeetingEvent) => void;
   voice?: (message: import("./voice").VoiceMessage) => void;
   roster?: (players: Peer[], self: string) => void;
@@ -94,6 +95,7 @@ export function start(
       )
         opt.meeting?.(data);
       if (data.roomMessage) opt.message?.(data.roomMessage);
+      if (data.chat) opt.chat?.(data.chat);
       if (data.voice) opt.voice?.(data.voice);
       if (data.offline) opt.offline?.(data.offline);
       if (data.reaction)
@@ -120,6 +122,7 @@ export function start(
     ws.onclose = (e) => {
       if (disposed) return;
       ready = false;
+      opt.chat?.({ reset: true });
       opt.voice?.({ event: "end", reason: "Conexão interrompida" });
       keys.clear();
       peers = [];

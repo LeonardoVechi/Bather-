@@ -1,4 +1,6 @@
-﻿import React, { useEffect, useRef, useState } from "react";
+﻿import { Chat } from "./chat";
+import { MessageCircle } from "lucide-react";
+import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   Building2,
@@ -39,6 +41,7 @@ const colors = [
   "#ffc84a",
 ];
 function App({ member }: { member: Member | null }) {
+  const [unread, setUnread] = useState(0);
   const [zones, setZones] = useState<RoomInfo[]>([]);
   const [door, setDoor] = useState<MeetingEvent["door"]>();
   const [pass, setPass] = useState<MeetingEvent["pass"]>();
@@ -177,6 +180,12 @@ function App({ member }: { member: Member | null }) {
           <i style={{ background: dot(state) }} />
           {member ? online : "Modo local"}
         </button>
+        {member && (
+          <button title="Chat" onClick={() => setPanel("Chat")}>
+            <MessageCircle />
+            {unread > 0 && <b aria-live="polite">{unread}</b>}
+          </button>
+        )}{" "}
         <button title="Configurações" onClick={() => setPanel("Configurações")}>
           <Settings2 />
         </button>
@@ -322,6 +331,13 @@ function App({ member }: { member: Member | null }) {
               <X />
             </button>
           </h2>
+          {member && (
+            <Chat
+              options={settings.current}
+              open={panel === "Chat"}
+              count={setUnread}
+            />
+          )}{" "}
           {panel === "Entrada na sala" && door && (
             <>
               <p>
@@ -455,7 +471,7 @@ function App({ member }: { member: Member | null }) {
                 </>
               )}
               <p>
-                Bather 0.4.1 ·{" "}
+                Bather 0.4.2 ·{" "}
                 {member
                   ? member.admin
                     ? "Administrador"

@@ -74,3 +74,9 @@ Abra dist/index.html no Chrome ou Edge. O arquivo contém o aplicativo compilado
 - Identidade original em tema escuro, sete ambientes, colisões, câmera e avatar. Tema claro e interação específica com mesas pendentes.
 - Próxima entrega prevista: contas individuais por convite e presença sincronizada. Ainda não há usuários remotos, chamadas ou chat.
 - Os relatórios anteriores são estimativas. Não há consumo de serviços de mídia nesta versão.
+# Bather 0.4.2 • chat
+
+Clique no balão de conversa no cabeçalho. Escolha Geral, um colaborador ou a sala de reunião em que você está. Pressione Enter para enviar até 1.000 caracteres. O contador de não lidas vale para a conexão atual. O histórico mostra até 100 mensagens recentes por conversa.
+
+O chat da sala inclui todos os ocupantes, mesmo sem áudio. Quem entrar depois também verá o histórico da reunião em andamento. Ao sair o último participante, as mensagens da sala são descartadas.
+

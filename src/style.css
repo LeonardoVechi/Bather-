@@ -691,3 +691,67 @@ dialog summary {
   cursor: pointer;
   color: var(--mint);
 }
+
+.chat {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+}
+.chat select,
+.chat input {
+  background: #101726;
+  color: white;
+  border: 1px solid #43516b;
+  border-radius: 10px;
+  padding: 11px;
+  min-width: 0;
+  font: inherit;
+}
+.chat form {
+  display: flex;
+  gap: 6px;
+}
+.chat input {
+  flex: 1;
+}
+.chat button,
+header button b {
+  background: var(--mint);
+  color: #102736;
+}
+header button b {
+  padding: 2px 6px;
+  border-radius: 10px;
+}
+.chat-log {
+  height: min(40dvh, 350px);
+  overflow: auto;
+  padding: 10px;
+  background: #101726;
+  border-radius: 12px;
+  color: #c5d1e6;
+}
+.chat-log div {
+  width: fit-content;
+  max-width: 90%;
+  background: #27354d;
+  border-radius: 12px 12px 12px 2px;
+  margin: 8px 0;
+  padding: 9px 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  color: white;
+  line-height: 1.45;
+}
+.chat small {
+  display: block;
+  color: #acbdd5;
+}
+.chat-log .own {
+  margin-left: auto;
+  background: #19504c;
+  border-radius: 12px 12px 2px 12px;
+}
+.chat-log .own small {
+  color: var(--mint);
+}
