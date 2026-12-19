@@ -1,5 +1,9 @@
 # Decisões técnicas
 
+## Versão 0.3.1
+
+O WebRTC reserva um transceptor de vídeo na negociação da chamada. A câmera só é solicitada por ação do participante. A substituição da faixa no emissor preserva a conexão de áudio. Os elementos de vídeo ficam sem som, pois o áudio continua na cadeia Web Audio existente. O servidor sincroniza o estado da câmera somente entre membros da chamada. A captura solicita 640 × 360 em dupla e 480 × 270 em grupos maiores, conforme suporte do dispositivo. O modo opcional LiveKit autoriza microfone e câmera, com publicação sob demanda.
+
 ## Versão 0.3.0
 
 O servidor valida proximidade, ambiente, aceite e participantes por meio do WebSocket autenticado. Por padrão o WebRTC conecta diretamente os navegadores da rede local sem serviços de terceiros. A conexão direta pode revelar endereços de rede entre participantes. O cliente usa Web Audio para medir atividade e ajustar ganho. Não há gravação.

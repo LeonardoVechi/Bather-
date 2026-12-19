@@ -1,3 +1,9 @@
+# Bather 0.3.1 • vídeo por proximidade
+
+Inicie uma conversa de áudio com outra conta e aguarde a conexão. Clique em Ligar câmera e autorize o navegador. Cada participante controla sua própria câmera. O vídeo fica visível para todos da conversa, inclusive colegas que entrarem depois. A prévia local é espelhada. A borda verde identifica quem fala.
+
+Dispositivos permite selecionar câmera e microfone. Alguns navegadores só exibem os nomes após a permissão. Use Ampliar chamada para tela cheia e Esc para voltar. Desligar câmera mantém o áudio. Sair, mudar de ambiente ou permanecer além do alcance por dois segundos encerra a captura. Se o navegador negar permissão, revise as configurações do site. Use localhost ou o endereço HTTPS confiável da rede.
+
 # Bather 0.3.0 • áudio por proximidade
 
 Com o servidor ativo, entre com duas contas diferentes. No mesmo ambiente, aproxime os avatares até três células e clique em Conversar com. O convite expira em 30 segundos. Após o aceite, autorize o microfone nos dois navegadores. Use fones para evitar eco. A barra exibe os participantes e destaca quem fala. Use Silenciar, o controle de volume ou Sair. Cada participante pode convidar colegas próximos até o limite de cinco.

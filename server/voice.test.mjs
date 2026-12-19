@@ -81,3 +81,24 @@ test("separação de ambientes e saída de apenas um participante", () => {
     assert(!b.voice);
   }
 });
+test("câmera começa desligada e só muda dentro da chamada aceita", () => {
+  const { voice, a, b, c, invite, accept } = setup();
+  invite(a, b);
+  accept(b);
+  const id = a.voice.id;
+  const camera = (s, value, room = id) =>
+    voice.handle(s, { op: "camera", id: room, value }, 5);
+  camera(a, true);
+  assert(!a.camera);
+  voice.handle(a, { op: "ready", id }, 3);
+  camera(c, true);
+  camera(a, true, "outra");
+  assert(!c.camera && !a.camera);
+  camera(a, true);
+  assert(b.events.at(-1).members[0].camera);
+  camera(a, false);
+  assert(!b.events.at(-1).members[0].camera);
+  camera(a, true);
+  voice.leave(a, "sair");
+  assert(!a.camera);
+});

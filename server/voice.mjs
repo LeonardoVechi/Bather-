@@ -12,6 +12,7 @@ function info(s) {
     uid: s.player.uid,
     name: s.player.name,
     muted: !!s.muted,
+    camera: !!s.camera,
     ready: !!s.audioReady,
   };
 }
@@ -45,6 +46,7 @@ export function createVoice(online, env = process.env) {
     s.voice = null;
     s.audioReady = false;
     s.muted = false;
+    s.camera = false;
     send(s, { event: "end", reason });
     if (live)
       import("livekit-server-sdk")
@@ -77,7 +79,7 @@ export function createVoice(online, env = process.env) {
           canSubscribe: true,
           canPublish: true,
           canPublishData: false,
-          canPublishSources: [TrackSource.MICROPHONE],
+          canPublishSources: [TrackSource.MICROPHONE, TrackSource.CAMERA],
         });
         token = await t.toJwt();
       }
@@ -166,6 +168,10 @@ export function createVoice(online, env = process.env) {
     }
     if (q.op === "mute") {
       s.muted = !!q.value;
+      sync(r);
+    }
+    if (q.op === "camera" && s.audioReady && typeof q.value === "boolean") {
+      s.camera = q.value;
       sync(r);
     }
     if (q.op === "signal" && !live && s.audioReady) {

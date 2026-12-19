@@ -3,8 +3,10 @@ import { Mic, MicOff, Phone, PhoneOff, Volume2 } from "lucide-react";
 import type { Options, Peer } from "./game";
 import { locationAt } from "./map";
 import type { Room } from "livekit-client";
+import { VideoPanel } from "./video";
 
-type Participant = {
+export type Participant = {
+  camera: boolean;
   name: string;
   uid: string;
   ready: boolean;
@@ -41,7 +43,102 @@ type Level = {
   element?: HTMLAudioElement;
 };
 
-class AudioCall {
+export class AudioCall {
+  camera?: MediaStreamTrack;
+  videos = new Map<string, MediaStreamTrack>();
+  changed = () => {};
+  async changeDevice(kind: "audio" | "video", deviceId?: string, off = false) {
+    const g = this.group;
+    if (!g || this.closed) return;
+    const video = kind === "video";
+    const previous = video ? this.camera : this.mic;
+    const device = deviceId ? { deviceId: { exact: deviceId } } : {};
+    let track: MediaStreamTrack | undefined;
+    const replacements: RTCRtpSender[] = [];
+    try {
+      if (!off) {
+        const input = await navigator.mediaDevices.getUserMedia(
+          video
+            ? {
+                video: {
+                  ...device,
+                  width: { ideal: 640 },
+                  height: { ideal: 360 },
+                  frameRate: { ideal: 24, max: 30 },
+                },
+                audio: false,
+              }
+            : {
+                audio: {
+                  ...device,
+                  echoCancellation: true,
+                  noiseSuppression: true,
+                  autoGainControl: true,
+                },
+                video: false,
+              },
+        );
+        track = input.getTracks()[0];
+        if (this.closed) {
+          track.stop();
+          return;
+        }
+        if (!video) track.enabled = this.mic?.enabled ?? false;
+      } else previous?.stop();
+      if (this.live) {
+        const { Track } = await import("livekit-client");
+        if (this.closed) {
+          track?.stop();
+          return;
+        }
+        const local = this.live.localParticipant;
+        const source = video ? Track.Source.Camera : Track.Source.Microphone;
+        const published = local.getTrackPublication(source)?.track;
+        if (!track && published) await local.unpublishTrack(published);
+        else if (track && published) await published.replaceTrack(track);
+        else if (track) await local.publishTrack(track, { source });
+      } else {
+        for (const pc of this.links.values()) {
+          const sender = pc
+            .getTransceivers()
+            .find((t) => t.receiver.track.kind === kind)?.sender;
+          if (!sender || pc.connectionState === "closed") continue;
+          await sender.replaceTrack(track ?? null);
+          replacements.push(sender);
+        }
+      }
+    } catch (e) {
+      track?.stop();
+      if (!off) {
+        await Promise.allSettled(
+          replacements.map((s) => s.replaceTrack(previous ?? null)),
+        );
+        throw e;
+      }
+    }
+    if (this.closed) {
+      track?.stop();
+      return;
+    }
+    previous?.stop();
+    if (video) {
+      this.camera = track;
+      if (track) {
+        track.onended = () => {
+          if (this.camera === track)
+            void this.changeDevice("video", undefined, true);
+        };
+        this.videos.set(g.uid, track);
+      } else this.videos.delete(g.uid);
+      this.send("camera", { value: !!track });
+    } else if (track) {
+      track.enabled = this.mic?.enabled ?? false;
+      this.mic = track;
+      track.onended = () => this.failure("Microfone desconectado.");
+      this.attach(g.uid, track);
+    }
+    this.changed();
+  }
   ctx = new AudioContext();
   group?: Joined;
   mic?: MediaStreamTrack;
@@ -77,6 +174,21 @@ class AudioCall {
     }
   }
   attach(uid: string, track: MediaStreamTrack) {
+    if (
+      track.kind === "video" &&
+      !this.closed &&
+      this.group?.members.some((m) => m.uid === uid)
+    ) {
+      this.videos.set(uid, track);
+      track.onended = () => {
+        if (this.videos.get(uid) === track) {
+          this.videos.delete(uid);
+          this.changed();
+        }
+      };
+      this.changed();
+      return;
+    }
     if (
       this.closed ||
       track.kind !== "audio" ||
@@ -129,6 +241,12 @@ class AudioCall {
         live.on(RoomEvent.TrackSubscribed, (track, _, p) =>
           this.attach(p.identity, track.mediaStreamTrack),
         );
+        live.on(RoomEvent.TrackUnsubscribed, (track, _, p) => {
+          if (this.videos.get(p.identity) === track.mediaStreamTrack) {
+            this.videos.delete(p.identity);
+            this.changed();
+          }
+        });
         live.on(RoomEvent.Disconnected, () => {
           if (!this.closed) this.failure("LiveKit desconectado.");
         });
@@ -157,9 +275,14 @@ class AudioCall {
     const g = this.group;
     if (!g) return;
     g.members = members;
-    for (const uid of new Set([...this.audio.keys(), ...this.links.keys()]))
+    for (const uid of new Set([
+      ...this.audio.keys(),
+      ...this.links.keys(),
+      ...this.videos.keys(),
+    ]))
       if (!members.some((m) => m.uid === uid)) {
         this.remove(uid);
+        this.videos.delete(uid);
         this.links.get(uid)?.close();
         this.links.delete(uid);
       }
@@ -177,7 +300,11 @@ class AudioCall {
           this.failure("Falha na conexão de voz. Verifique a rede local.");
       };
       pc.addTrack(this.mic);
-      if (g.uid < m.uid) void this.negotiate(m.uid);
+      if (g.uid < m.uid) {
+        // Reserve video without asking for camera permission.
+        pc.addTransceiver(this.camera ?? "video", { direction: "sendrecv" });
+        void this.negotiate(m.uid);
+      }
     }
   }
   async negotiate(to: string, signal?: RTCSessionDescriptionInit) {
@@ -189,11 +316,18 @@ class AudioCall {
           !["answer", "offer"].includes(signal.type) ||
           !signal.sdp ||
           !/^m=audio /m.test(signal.sdp) ||
-          /^m=(?!audio )/m.test(signal.sdp)
+          /^m=(?!(audio|video) )/m.test(signal.sdp)
         )
           return;
         await pc.setRemoteDescription(signal);
         if (signal.type === "answer") return;
+        const video = pc
+          .getTransceivers()
+          .find((t) => t.receiver.track.kind === "video");
+        if (video) {
+          video.direction = "sendrecv";
+          if (this.camera) await video.sender.replaceTrack(this.camera);
+        }
       }
       await pc.setLocalDescription();
       if (pc.iceGatheringState !== "complete")
@@ -217,6 +351,8 @@ class AudioCall {
     if (this.closed) return;
     this.closed = true;
     this.mic?.stop();
+    this.camera?.stop();
+    this.videos.clear();
     for (const pc of this.links.values()) pc.close();
     for (const uid of this.audio.keys()) this.remove(uid);
     void this.live?.disconnect();
@@ -352,9 +488,18 @@ export function Voice({
   }, [players, members, self, volume]);
   if (!invite && !members.length && !nearby.length) return null;
   return (
-    <section className="voice" aria-label="Conversa por proximidade">
+    <section className="voice" aria-label="Chamada por proximidade">
       {members.length > 0 && (
         <>
+          {call.current && (
+            <VideoPanel
+              call={call.current}
+              members={members}
+              self={self}
+              speaking={speaking}
+              connected={connected}
+            />
+          )}
           <div className="listeners">
             <b>{connected ? "Em conversa" : "Conectando…"}</b>
             {members.map((m) => (

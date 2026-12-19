@@ -350,7 +350,7 @@ function App({ member }: { member: Member | null }) {
                 </>
               )}
               <p>
-                Bather 0.3.0 ·{" "}
+                Bather 0.3.1 ·{" "}
                 {member
                   ? member.admin
                     ? "Administrador"
