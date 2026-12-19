@@ -2,9 +2,9 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { createVoice } from "./voice.mjs";
 
-function setup() {
+function setup(env = {}) {
   const online = new Map();
-  const voice = createVoice(online, {});
+  const voice = createVoice(online, env);
   function member(uid, x) {
     const s = {
       player: { uid, name: uid, x, y: 16 },
@@ -25,6 +25,35 @@ function setup() {
   const accept = (s, now = 1) => voice.handle(s, { op: "accept" }, now);
   return { voice, a, b, c, invite, accept };
 }
+test("retomada de áudio não entra em outra reunião", () => {
+  const { a, b, voice } = setup();
+  a.player.y = b.player.y = 8;
+  voice.handle(a, { op: "meeting" }, 0);
+  voice.handle(b, { op: "meeting", resume: "reunião anterior" }, 1);
+  assert.equal(b.events.at(-1).event, "error");
+  assert(!b.voice);
+  voice.handle(b, { op: "meeting", resume: a.voice.id }, 2);
+  assert.equal(b.voice, a.voice);
+});
+test("LiveKit emite credencial de entrada para o participante da sala", async () => {
+  const { a, voice } = setup({
+    LIVEKIT_URL: "wss://example.invalid",
+    LIVEKIT_API_KEY: "test",
+    LIVEKIT_API_SECRET: "test-local-fixture-test-local-fixture",
+  });
+  a.player.y = 8;
+  const joined = new Promise((resolve) => {
+    a.send = (raw) => {
+      const event = JSON.parse(raw).voice;
+      if (event.event === "joined" || event.event === "end") resolve(event);
+    };
+  });
+  voice.handle(a, { op: "meeting" }, 0);
+  const data = await joined;
+  assert.equal(data.event, "joined");
+  assert.equal(data.id, a.voice.id);
+  assert.ok(data.token);
+});
 test("convite exige proximidade, aceite e prazo válido", () => {
   const { voice, a, b, invite, accept } = setup();
   b.player.x = 25;

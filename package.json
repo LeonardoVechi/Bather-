@@ -1,9 +1,10 @@
 {
   "name": "bather",
-  "version": "0.5.4",
+  "version": "0.6.3",
   "private": true,
   "type": "module",
   "scripts": {
+    "test:load": "node server/load.mjs",
     "restore": "node server/restore.mjs",
     "dev": "vite --configLoader native --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",

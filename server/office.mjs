@@ -27,13 +27,21 @@ export function presence(manual, last, now) {
   return manual === "Disponível" && now - last >= 300000 ? "Ausente" : manual;
 }
 export function attachOffice(server, session, directory, db) {
-  const hub = new WebSocketServer({ noServer: true, maxPayload: 16384 });
+  const hub = new WebSocketServer({ noServer: true, maxPayload: 65536 });
   const online = new Map();
   const editor = createEditor(db, online);
   const voice = createVoice(online);
   const meetings = createRooms(online, voice);
   const chat = createChat(db, online, meetings.roomOf);
-  let dirty = false;
+  let dirty = false,
+    previous = new Map(),
+    lastRooms = "";
+  const recent = new Map();
+  let rosterTimer;
+  function scheduleRoster() {
+    clearTimeout(rosterTimer);
+    rosterTimer = setTimeout(() => void roster().catch(console.error), 60);
+  }
   async function roster() {
     const people = await directory();
     const offline = people
@@ -46,11 +54,42 @@ export function attachOffice(server, session, directory, db) {
   function publish() {
     if (!dirty) return;
     dirty = false;
-    const msg = JSON.stringify({
-      rooms: meetings.snapshot(),
-      players: Array.from(online.values(), (s) => s.player),
-    });
-    for (const s of online.values()) if (s.readyState === 1) s.send(msg);
+    const rooms = meetings.snapshot(),
+      serialized = JSON.stringify(rooms);
+    const players = Array.from(
+      online.values(),
+      ({ player: { next, ...p } }) => p,
+    );
+    const current = new Map(players.map((p) => [p.uid, p]));
+    const full =
+      previous.size !== current.size ||
+      players.some((p) => !previous.has(p.uid));
+    const changes = [];
+    if (!full)
+      for (const p of players) {
+        const prior = previous.get(p.uid);
+        const fields = Object.entries(p).filter(([k, v]) => prior[k] !== v);
+        if (fields.length)
+          changes.push({ uid: p.uid, ...Object.fromEntries(fields) });
+      }
+    const diff =
+      changes.length || serialized !== lastRooms
+        ? JSON.stringify({
+            changes,
+            rooms: serialized !== lastRooms ? rooms : undefined,
+          })
+        : null;
+    let snapshot;
+    for (const s of online.values()) {
+      if (s.readyState !== 1) continue;
+      if (full || !s.synced) {
+        snapshot ??= JSON.stringify({ rooms, players });
+        s.send(snapshot);
+        s.synced = true;
+      } else if (diff) s.send(diff);
+    }
+    previous = current;
+    lastRooms = serialized;
   }
   function join(ws, user, cookie) {
     const old = online.get(user.email);
@@ -101,17 +140,49 @@ export function attachOffice(server, session, directory, db) {
     };
     ws.activity(active);
     ws.alive = true;
+    const saved = recent.get(user.email);
+    recent.delete(user.email);
+    let resume;
+    if (
+      !old &&
+      !editor.saving &&
+      saved &&
+      saved.until > Date.now() &&
+      saved.sid === user.sid &&
+      free(saved.pos) &&
+      (locationAt(saved.pos) < 3 ||
+        ![...online.values()].some((s) => id(s.player) === id(saved.pos)))
+    ) {
+      const zone = locationAt(saved.pos);
+      if (meetings.enter(ws, zone, performance.now())) {
+        Object.assign(p, saved.pos);
+        if (
+          saved.call &&
+          zone < 3 &&
+          [...online.values()].some((s) => s.voice?.id === saved.call)
+        )
+          resume = saved.call;
+      }
+    }
     online.set(user.email, ws);
-    void roster().catch(console.error);
+    scheduleRoster();
     if (old) voice.leave(old, "Outra aba ativa");
     old?.close(4001, "duplicate");
     ws.on("error", () => ws.terminate());
-    ws.on("close", () => {
+    ws.on("close", (code) => {
+      const call = ws.voice?.id;
       voice.leave(ws, "Participante desconectado");
       if (online.get(user.email) === ws) {
+        if (code === 1006 || code === 4100)
+          recent.set(user.email, {
+            sid: user.sid,
+            until: Date.now() + 120000,
+            pos: { x: p.x, y: p.y, dir: p.dir },
+            call,
+          });
         meetings.disconnect(ws);
         online.delete(user.email);
-        if (online.size) void roster().catch(console.error);
+        if (online.size) scheduleRoster();
         dirty = true;
       }
     });
@@ -132,7 +203,7 @@ export function attachOffice(server, session, directory, db) {
         dirty = true;
       }
     };
-    ws.send(JSON.stringify({ self: p, layout }));
+    ws.send(JSON.stringify({ self: p, layout, resume }));
     chat.sync(ws);
     dirty = true;
     let since = 0,
@@ -151,6 +222,10 @@ export function attachOffice(server, session, directory, db) {
       } catch {
         return ws.close(4002);
       }
+      if (q?.type === "ping" && Number.isFinite(q.at))
+        return ws.send(JSON.stringify({ pong: q.at }));
+      if (raw.length > 16384 && !(q?.type === "voice" && q.op === "signal"))
+        return ws.close(4002);
       if (q?.type === "layout") return editor.save(ws, q.layout);
       if (q?.type === "chat") {
         active = now;
@@ -216,7 +291,11 @@ export function attachOffice(server, session, directory, db) {
     const cookie = req.headers.cookie;
     session(cookie)
       .then((user) => {
-        if (!user || socket.destroyed) return socket.destroy();
+        if (socket.destroyed) return;
+        if (!user)
+          return hub.handleUpgrade(req, socket, head, (ws) =>
+            ws.close(4003, "expired"),
+          );
         hub.handleUpgrade(req, socket, head, (ws) => join(ws, user, cookie));
       })
       .catch(() => socket.destroy());
@@ -231,6 +310,7 @@ export function attachOffice(server, session, directory, db) {
     for (const s of online.values()) s.refresh().catch(() => s.terminate());
   }, 2000);
   const ping = setInterval(() => {
+    for (const [key, r] of recent) if (Date.now() > r.until) recent.delete(key);
     for (const s of online.values()) {
       if (!s.alive) s.terminate();
       else {
@@ -240,6 +320,7 @@ export function attachOffice(server, session, directory, db) {
     }
   }, 10000);
   const stop = () => {
+    clearTimeout(rosterTimer);
     online.clear();
     server.off("upgrade", upgrade);
     for (const t of [tick, refresh, ping]) clearInterval(t);

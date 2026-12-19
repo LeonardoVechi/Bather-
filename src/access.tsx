@@ -51,7 +51,7 @@ export function Access({
         }
       } catch {
         if (active) {
-          setAccount(null);
+          // Keep the active office mounted while the socket retries an outage.
           setReady(false);
           setErr(
             "Servidor indisponível. Inicie npm run dev e recarregue a página.",

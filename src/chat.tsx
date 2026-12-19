@@ -46,12 +46,18 @@ export function Chat({
         setMe("");
         setRoom(null);
         setMessages([]);
-        setUnread({});
-        choose(general ? "general" : "");
+        if (key === "room") choose(general ? "general" : "");
         setPending("");
         return;
       }
       if (e.contacts) {
+        if (
+          key &&
+          key !== "room" &&
+          key !== "general" &&
+          !e.contacts.some((c) => c.id === key)
+        )
+          choose(general ? "general" : "");
         setContacts(e.contacts);
         setMe(e.me!);
       }

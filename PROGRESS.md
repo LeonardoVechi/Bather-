@@ -94,3 +94,7 @@ Desfazer e Restaurar padrão atuam no rascunho. Fechar descarta o rascunho. Salv
 
 Passos 16 a 19 concluídos. Equipe, departamentos, permissões, sessões, recuperação, retenção e backups estão documentados em [FASE1.md](FASE1.md). Próximo passo previsto para a Fase 2 é a reconexão automática.
 
+# Bather 0.6.3 • Fase 2
+
+Passos 20 a 22 implementados e parte automatizada do Step 23 executada. Consulte [FASE2.md](FASE2.md) para resultados, comandos e validações pendentes do piloto.
+

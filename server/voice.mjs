@@ -85,6 +85,7 @@ export function createVoice(online, env = process.env) {
             TrackSource.MICROPHONE,
             TrackSource.CAMERA,
             TrackSource.SCREEN_SHARE,
+            TrackSource.SCREEN_SHARE_AUDIO,
           ],
         });
         token = await t.toJwt();
@@ -128,6 +129,11 @@ export function createVoice(online, env = process.env) {
         zone,
         meeting: true,
       };
+      if (q.resume && q.resume !== room.id)
+        return send(s, {
+          event: "error",
+          reason: "A reunião anterior terminou.",
+        });
       rooms.add(room);
       void join(s, room);
       sync(room);

@@ -1,3 +1,4 @@
+import { constraints, qualities } from "./media";
 import React, { useEffect, useRef, useState } from "react";
 import { Video, VideoOff, Settings2, Expand, Minimize } from "lucide-react";
 import type { AudioCall, Participant } from "./voice";
@@ -59,7 +60,18 @@ function Tile({
     };
   }, [track]);
   return (
-    <figure className={talking ? "speaker" : ""}>
+    <figure
+      tabIndex={0}
+      role="button"
+      title="Ampliar participante"
+      onClick={(e) => {
+        void e.currentTarget.requestFullscreen?.().catch(() => {});
+      }}
+      onKeyDown={(e) => {
+        if (e.key === "Enter") e.currentTarget.click();
+      }}
+      className={talking ? "speaker" : ""}
+    >
       <video
         ref={ref}
         autoPlay
@@ -90,7 +102,11 @@ export function VideoPanel({
   const [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false),
     [error, setError] = useState("");
-  const [camera, setCamera] = useState(""),
+  const [sound, setSound] = useState(false),
+    [mode, setMode] = useState("auto"),
+    [quality, setQuality] = useState(Number(localStorage.batherQuality) || 0);
+  const [weak, setWeak] = useState(false);
+  const [camera, setCamera] = useState(localStorage.batherCamera || ""),
     [full, setFull] = useState(false);
   const controls = useRef<HTMLDivElement>(null);
   const [choosing, setChoosing] = useState(false);
@@ -109,7 +125,7 @@ export function VideoPanel({
     }
     setChoosing(true);
     try {
-      await call.share();
+      await call.share(sound);
     } catch (e) {
       setError(
         (e as Error).name === "NotAllowedError"
@@ -121,18 +137,38 @@ export function VideoPanel({
     }
   }
   const track = call.camera;
-  const compact = members.length > 2;
+  const compact =
+    members.length > 2 || weak || call.options.metrics.latency > 250;
+  useEffect(() => {
+    let active = true;
+    const timer = setInterval(async () => {
+      if (call.live) {
+        setWeak(call.live.localParticipant.connectionQuality === "poor");
+        return;
+      }
+      let slow = false;
+      for (const pc of call.links.values()) {
+        const report = await pc.getStats().catch(() => null);
+        report?.forEach((s) => {
+          if (
+            (s.type === "candidate-pair" && s.currentRoundTripTime > 0.25) ||
+            (s.type === "remote-inbound-rtp" && s.fractionLost > 0.05)
+          )
+            slow = true;
+        });
+      }
+      if (active) setWeak(slow);
+    }, 3500);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
+  }, [call]);
   useEffect(() => {
     if (!track) return;
     // Keep the existing device and reduce upstream load for group calls.
-    void track
-      .applyConstraints({
-        width: { ideal: compact ? 480 : 640 },
-        height: { ideal: compact ? 270 : 360 },
-        frameRate: { ideal: compact ? 15 : 24, max: compact ? 20 : 30 },
-      })
-      .catch(() => {}); // Keep the negotiated format on fixed-format cameras.
-  }, [track, compact]);
+    void track.applyConstraints(constraints(quality, compact)).catch(() => {}); // Keep the negotiated format on fixed-format cameras.
+  }, [track, compact, quality]);
   useEffect(() => {
     const update = () => {
       navigator.mediaDevices
@@ -196,7 +232,12 @@ export function VideoPanel({
         />
       )}
       {visible.length > 0 && (
-        <div className="videos">
+        <div
+          className={
+            "videos " +
+            (mode === "auto" ? (presenter ? "present" : "compact") : mode)
+          }
+        >
           {visible.map((m) => (
             <Tile
               key={m.uid}
@@ -256,6 +297,12 @@ export function VideoPanel({
           </button>
         )}
       </div>
+      {weak && <small>Conexão de mídia instável</small>}
+      {call.mic?.readyState === "ended" && (
+        <div role="alert">
+          Microfone desconectado. Escolha outro em Dispositivos.
+        </div>
+      )}
       {open && (
         <div className="devices">
           <label>
@@ -284,6 +331,91 @@ export function VideoPanel({
               {inputs("audioinput", "Microfone")}
             </select>
           </label>
+          {"setSinkId" in call.ctx && (
+            <label>
+              Saída de áudio
+              <select
+                onChange={(e) =>
+                  void (
+                    call.ctx as AudioContext & {
+                      setSinkId: (id: string) => Promise<void>;
+                    }
+                  )
+                    .setSinkId(e.target.value)
+                    .catch(() => setError("Saída indisponível."))
+                }
+              >
+                <option value="">Padrão</option>
+                {inputs("audiooutput", "Saída")}
+              </select>
+            </label>
+          )}
+          <label>
+            Qualidade da câmera
+            <select
+              value={quality}
+              onChange={(e) => {
+                localStorage.batherQuality = e.target.value;
+                setQuality(+e.target.value);
+              }}
+            >
+              {qualities.map((label, i) => (
+                <option key={i} value={i}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Visualização
+            <select value={mode} onChange={(e) => setMode(e.target.value)}>
+              <option value="auto">Automática</option>
+              <option value="grid">Grade</option>
+              <option value="present">Apresentação</option>
+              <option value="compact">Compacta</option>
+            </select>
+          </label>
+          <label>
+            Qualidade da tela
+            <select
+              value={call.screenQuality}
+              onChange={(e) => {
+                call.screenQuality = +e.target.value;
+                refresh((n) => n + 1);
+                void call.display
+                  ?.applyConstraints(call.screenConstraints())
+                  .catch(() => setError("Formato indisponível."));
+              }}
+            >
+              <option value={0}>Original</option>
+              <option value={720}>720p</option>
+              <option value={1080}>1080p</option>
+            </select>
+          </label>
+          <label>
+            Som da tela, se disponível
+            <input
+              type="checkbox"
+              disabled={!!call.display}
+              checked={sound}
+              onChange={(e) => setSound(e.target.checked)}
+            />
+          </label>
+          {members
+            .filter((m) => m.uid !== self)
+            .map((m) => (
+              <label key={m.uid}>
+                Volume · {m.name}
+                <input
+                  type="range"
+                  max="100"
+                  defaultValue={(call.volumes.get(m.uid) ?? 1) * 100}
+                  onChange={(e) =>
+                    call.volumes.set(m.uid, +e.target.value / 100)
+                  }
+                />
+              </label>
+            ))}
         </div>
       )}
       {error && <div role="alert">{error}</div>}

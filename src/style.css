@@ -963,3 +963,65 @@ dialog.wide {
     max-height: 22vh;
   }
 }
+
+.diagnostics div {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-bottom: 1px solid var(--edge);
+}
+.diagnostics dd {
+  margin: 0;
+  text-align: right;
+  color: var(--mint);
+}
+.media-check video,
+.media-check meter {
+  width: 100%;
+  border-radius: 10px;
+  transform: scaleX(-1);
+}
+.media-check meter {
+  transform: none;
+  height: 25px;
+}
+.voice .videos figure {
+  cursor: zoom-in;
+}
+.voice:has(.videos.grid) {
+  max-width: 94vw;
+  width: min(850px, 94vw);
+}
+.voice .videos.grid {
+  display: grid;
+  width: 100%;
+  grid-template-columns: repeat(auto-fit, minmax(min(230px, 40vw), 1fr));
+}
+.voice .videos.grid figure {
+  width: 100%;
+}
+.voice .videos.compact figure {
+  width: min(135px, 32vw);
+}
+.voice .videos.present figure {
+  width: min(100px, 23vw);
+}
+.voice .videos figure:fullscreen {
+  width: 100vw;
+  height: 100vh;
+}
+.voice .videos figure:fullscreen video {
+  object-fit: contain;
+}
+.voice .devices input {
+  width: 100%;
+}
+.voice .devices input[type="checkbox"] {
+  width: 20px;
+}
+@media (max-width: 650px) {
+  header button[title="Diagnóstico"] {
+    display: none;
+  }
+}

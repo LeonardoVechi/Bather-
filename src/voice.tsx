@@ -50,11 +50,29 @@ export class AudioCall {
   display?: MediaStreamTrack;
   private pendingDisplay?: MediaStreamTrack;
   private claimTimer?: number;
-  async share() {
+  volumes = new Map<string, number>();
+  resumeMuted = false;
+  screenSound?: MediaStreamTrack;
+  private pendingSound?: MediaStreamTrack;
+  private soundChannel(pc: RTCPeerConnection) {
+    return pc
+      .getTransceivers()
+      .filter((t) => t.receiver.track.kind === "audio")[1];
+  }
+  screenQuality = 0;
+  screenConstraints(): MediaTrackConstraints {
+    return {
+      height: this.screenQuality
+        ? { ideal: this.screenQuality, max: this.screenQuality }
+        : undefined,
+      frameRate: { ideal: 15, max: 30 },
+    };
+  }
+  async share(sound = false) {
     if (this.closed || this.pendingDisplay || this.display) return;
     const stream = await navigator.mediaDevices.getDisplayMedia({
-      video: { frameRate: { ideal: 15, max: 30 } },
-      audio: false,
+      video: this.screenConstraints(),
+      audio: sound,
     });
     const track = stream.getVideoTracks()[0];
     if (
@@ -63,9 +81,12 @@ export class AudioCall {
       this.display ||
       track.readyState === "ended"
     ) {
-      track.stop();
+      stream.getTracks().forEach((t) => t.stop());
       return;
     }
+    this.pendingSound = stream.getAudioTracks()[0];
+    if (sound && !this.pendingSound)
+      this.options.message?.("O navegador não forneceu áudio da tela.");
     this.pendingDisplay = track;
     track.onended = () => {
       if (track === this.display || track === this.pendingDisplay)
@@ -85,6 +106,8 @@ export class AudioCall {
     }
     this.pendingDisplay = undefined;
     this.display = track;
+    this.screenSound = this.pendingSound;
+    this.pendingSound = undefined;
     this.screens.set(this.group.uid, track);
     this.changed();
     try {
@@ -94,10 +117,19 @@ export class AudioCall {
           await this.live.localParticipant.publishTrack(track, {
             source: Track.Source.ScreenShare,
           });
+        if (this.screenSound && this.display === track)
+          await this.live.localParticipant.publishTrack(this.screenSound, {
+            source: Track.Source.ScreenShareAudio,
+          });
       } else {
         await Promise.all(
           [...this.links.values()].map((pc) =>
-            this.screenChannel(pc)?.sender.replaceTrack(track),
+            Promise.all([
+              this.screenChannel(pc)?.sender.replaceTrack(track),
+              this.soundChannel(pc)?.sender.replaceTrack(
+                this.screenSound ?? null,
+              ),
+            ]),
           ),
         );
       }
@@ -115,6 +147,20 @@ export class AudioCall {
   }
   stopShare() {
     clearTimeout(this.claimTimer);
+    this.pendingSound?.stop();
+    this.pendingSound = undefined;
+    const sound = this.screenSound;
+    this.screenSound = undefined;
+    sound?.stop();
+    if (sound && !this.closed) {
+      if (this.live)
+        void this.live.localParticipant.unpublishTrack(sound).catch(() => {});
+      else
+        for (const pc of this.links.values())
+          void this.soundChannel(pc)
+            ?.sender.replaceTrack(null)
+            .catch(() => {});
+    }
     this.pendingDisplay?.stop();
     this.pendingDisplay = undefined;
     const track = this.display;
@@ -217,6 +263,10 @@ export class AudioCall {
       if (track) {
         track.onended = () => {
           if (this.camera === track)
+            this.options.message?.(
+              "Câmera desconectada. O áudio continua ativo.",
+            );
+          if (this.camera === track)
             void this.changeDevice("video", undefined, true);
         };
         this.videos.set(g.uid, track);
@@ -225,7 +275,7 @@ export class AudioCall {
     } else if (track) {
       track.enabled = this.mic?.enabled ?? false;
       this.mic = track;
-      track.onended = () => this.failure("Microfone desconectado.");
+      track.onended = () => this.lostMic(track);
       this.attach(g.uid, track);
     }
     this.changed();
@@ -239,7 +289,8 @@ export class AudioCall {
   audio = new Map<string, Level>();
   connected(count: number) {
     return (
-      this.audio.size === count &&
+      [...this.audio.keys()].filter((k) => !k.startsWith("screen:")).length ===
+        count &&
       this.ctx.state === "running" &&
       [...this.links.values()].every((pc) => pc.connectionState === "connected")
     );
@@ -287,6 +338,7 @@ export class AudioCall {
       !this.group?.members.some((m) => m.uid === uid)
     )
       return;
+    if (screen) uid = "screen:" + uid;
     this.remove(uid);
     const stream = new MediaStream([track]);
     const source = this.ctx.createMediaStreamSource(stream),
@@ -307,11 +359,21 @@ export class AudioCall {
     }
     this.audio.set(uid, level);
   }
+  lostMic(track: MediaStreamTrack) {
+    if (this.closed || this.mic !== track) return;
+    this.options.message?.(
+      "Microfone desconectado. Selecione outro em Dispositivos.",
+    );
+    this.changed();
+  }
   async start(group: Joined) {
     this.group = group;
     try {
       const stream = await navigator.mediaDevices.getUserMedia({
         audio: {
+          deviceId: localStorage.batherMic
+            ? { ideal: localStorage.batherMic }
+            : undefined,
           echoCancellation: true,
           noiseSuppression: true,
           autoGainControl: true,
@@ -323,8 +385,12 @@ export class AudioCall {
         mic.stop();
         return;
       }
+      if (this.resumeMuted) {
+        mic.enabled = false;
+        this.send("mute", { value: true });
+      }
       this.mic = mic;
-      mic.onended = () => this.failure("Microfone desconectado.");
+      mic.onended = () => this.lostMic(mic);
       this.attach(group.uid, mic);
       if (group.url && group.token) {
         const { Room, RoomEvent, Track } = await import("livekit-client");
@@ -334,10 +400,13 @@ export class AudioCall {
           this.attach(
             p.identity,
             track.mediaStreamTrack,
-            pub.source === Track.Source.ScreenShare,
+            pub.source === Track.Source.ScreenShare ||
+              pub.source === Track.Source.ScreenShareAudio,
           ),
         );
-        live.on(RoomEvent.TrackUnsubscribed, (track, _, p) => {
+        live.on(RoomEvent.TrackUnsubscribed, (track, pub, p) => {
+          if (pub.source === Track.Source.ScreenShareAudio)
+            this.remove("screen:" + p.identity);
           if (this.screens.get(p.identity) === track.mediaStreamTrack) {
             this.screens.delete(p.identity);
             this.changed();
@@ -381,7 +450,7 @@ export class AudioCall {
       ...this.videos.keys(),
       ...this.screens.keys(),
     ]))
-      if (!members.some((m) => m.uid === uid)) {
+      if (!members.some((m) => m.uid === uid.replace(/^screen:/, ""))) {
         this.remove(uid);
         this.videos.delete(uid);
         this.screens.delete(uid);
@@ -396,7 +465,12 @@ export class AudioCall {
       this.links.set(m.uid, pc);
       pc.ontrack = (e) => {
         if (this.links.get(m.uid) === pc)
-          this.attach(m.uid, e.track, this.screenChannel(pc) === e.transceiver);
+          this.attach(
+            m.uid,
+            e.track,
+            this.screenChannel(pc) === e.transceiver ||
+              this.soundChannel(pc) === e.transceiver,
+          );
       };
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === "failed" && !this.closed)
@@ -407,6 +481,9 @@ export class AudioCall {
         // Reserve video without asking for camera permission.
         pc.addTransceiver(this.camera ?? "video", { direction: "sendrecv" });
         pc.addTransceiver(this.display ?? "video", { direction: "sendrecv" });
+        pc.addTransceiver(this.screenSound ?? "audio", {
+          direction: "sendrecv",
+        });
         void this.negotiate(m.uid);
       }
     }
@@ -431,6 +508,12 @@ export class AudioCall {
         if (video) {
           video.direction = "sendrecv";
           if (this.camera) await video.sender.replaceTrack(this.camera);
+        }
+        const sound = this.soundChannel(pc);
+        if (sound) {
+          sound.direction = "sendrecv";
+          if (this.screenSound)
+            await sound.sender.replaceTrack(this.screenSound);
         }
         const screen = this.screenChannel(pc);
         if (screen) {
@@ -481,6 +564,7 @@ export function Voice({
   self: string;
 }) {
   const call = useRef<AudioCall | null>(null);
+  const interrupted = useRef("");
   const [invite, setInvite] = useState<Invite>(),
     [members, setMembers] = useState<Participant[]>([]),
     [muted, mute] = useState(false),
@@ -525,6 +609,14 @@ export function Voice({
     return true;
   }
   useEffect(() => {
+    options.resume = (id) => {
+      if (interrupted.current === id && prepare() && call.current) {
+        call.current.resumeMuted = true;
+        mute(true);
+        call.current.send("meeting", { resume: id });
+        interrupted.current = "";
+      }
+    };
     options.voice = (m) => {
       const a = call.current;
       if (m.event === "presentation" && a?.group?.id === m.id)
@@ -536,6 +628,8 @@ export function Voice({
         options.message?.(m.reason);
       }
       if (m.event === "end") {
+        interrupted.current =
+          m.reason === "Conexão interrompida" ? (a?.group?.id ?? "") : "";
         if (a?.group) options.message?.(m.reason);
         reset();
       }
@@ -562,6 +656,7 @@ export function Voice({
     };
     window.addEventListener("pagehide", leave);
     return () => {
+      delete options.resume;
       delete options.voice;
       window.removeEventListener("pagehide", leave);
       call.current?.close();
@@ -584,7 +679,8 @@ export function Voice({
       if (!a) return;
       const talking: string[] = [];
       for (const [uid, level] of a.audio) {
-        const p = players.find((p) => p.uid === uid);
+        const participant = uid.replace(/^screen:/, "");
+        const p = players.find((p) => p.uid === participant);
         const distance = p ? Math.hypot(p.x - me.x, p.y - me.y) : Infinity;
         const gain =
           p && locationAt(p) === locationAt(me)
@@ -594,7 +690,16 @@ export function Voice({
                 volume) /
               100
             : 0;
-        level.volume.gain.setTargetAtTime(gain, a.ctx.currentTime, 0.04);
+        level.volume.gain.setTargetAtTime(
+          gain *
+            (a.volumes.get(participant) ?? 1) *
+            (uid !== participant &&
+            !members.some((m) => m.uid === participant && m.presenting)
+              ? 0
+              : 1),
+          a.ctx.currentTime,
+          0.04,
+        );
         level.meter.getByteTimeDomainData(data);
         if (data.some((v) => Math.abs(v - 128) > 9)) talking.push(uid);
       }
@@ -605,6 +710,35 @@ export function Voice({
     const timer = setInterval(updateLevels, 80);
     return () => clearInterval(timer);
   }, [players, members, self, volume]);
+  useEffect(() => {
+    if (!members.length) {
+      options.metrics.calls = "";
+      return;
+    }
+    const a = call.current!;
+    const stats = () => {
+      options.metrics.calls =
+        (a.live ? "LiveKit" : "WebRTC") +
+        " · " +
+        members.length +
+        " pessoas · " +
+        a.links.size +
+        (a.links.size === 1 ? " conexão" : " conexões");
+    };
+    stats();
+    const timer = setInterval(stats, 2000);
+    const shortcut = (e: KeyboardEvent) => {
+      if (e.altKey && e.code === "KeyM" && !e.repeat) {
+        e.preventDefault();
+        document.querySelector<HTMLButtonElement>(".mute-control")?.click();
+      }
+    };
+    window.addEventListener("keydown", shortcut);
+    return () => {
+      clearInterval(timer);
+      window.removeEventListener("keydown", shortcut);
+    };
+  }, [members.length, options]);
   if (!invite && !members.length && !nearby.length && !meeting) return null;
   return (
     <section className="voice" aria-label="Chamada por proximidade">
@@ -648,6 +782,8 @@ export function Voice({
           </div>
           <div>
             <button
+              className="mute-control"
+              title="Alt + M"
               disabled={!call.current?.mic}
               aria-pressed={muted}
               onClick={() => {

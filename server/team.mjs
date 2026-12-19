@@ -13,7 +13,7 @@ CREATE TABLE IF NOT EXISTS audit(actor text NOT NULL,action text NOT NULL,target
 CREATE TABLE IF NOT EXISTS policy(singleton boolean PRIMARY KEY CHECK(singleton),days integer NOT NULL DEFAULT 0);
 INSERT INTO policy(singleton) VALUES(true) ON CONFLICT DO NOTHING;`;
 export const fields =
-  "m.email,name,tone,look,admin,department,CASE WHEN admin THEN 'Administrador' ELSE position_name END AS role,general,chatid";
+  "m.email,name,tone,look,admin,department,CASE WHEN admin THEN 'Administrador' ELSE position_name END AS role,general,chatid,s.sid";
 export const sessionSQL =
   "SELECT " +
   fields +

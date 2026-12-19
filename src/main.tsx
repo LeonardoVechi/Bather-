@@ -1,4 +1,6 @@
 ﻿import { Team, Security, Backups } from "./admin";
+import { MediaTest } from "./media";
+import { Health, Diagnostics } from "./diagnostics";
 import { Editor } from "./editor";
 import { Wardrobe } from "./wardrobe";
 import { defaultLook, validLook } from "./look";
@@ -91,6 +93,17 @@ function App({ member }: { member: Member | null }) {
     [labels, setLabels] = useState(true),
     [full, setFull] = useState(false);
   const settings = useRef<Options>({
+    limit: [20, 30, 60].includes(+localStorage.batherFPS)
+      ? +localStorage.batherFPS
+      : 30,
+    metrics: {
+      state: "Conectando",
+      fps: 0,
+      rx: 0,
+      tx: 0,
+      calls: "",
+      latency: -1,
+    },
     layoutEvent: (e) => {
       if (e.layout) revision(e.layout.version);
       if (e.saved) settings.current.message?.("Mapa salvo para todos.");
@@ -111,6 +124,17 @@ function App({ member }: { member: Member | null }) {
     roster: (players, uid) => {
       setPlayers(players);
       setSelf(uid);
+      if (!uid) {
+        setDoor(undefined);
+        setPass(undefined);
+        setRequests([]);
+        setZones([]);
+        setPanel((p) =>
+          ["Gerenciar sala", "Entrada na sala", "Convite para sala"].includes(p)
+            ? ""
+            : p,
+        );
+      }
     },
     offline: setOffline,
     select: (uid) => {
@@ -204,6 +228,11 @@ function App({ member }: { member: Member | null }) {
             {unread > 0 && <b aria-live="polite">{unread}</b>}
           </button>
         )}{" "}
+        {member && (
+          <button title="Diagnóstico" onClick={() => setPanel("Desempenho")}>
+            <Health options={settings.current} />
+          </button>
+        )}
         <button title="Configurações" onClick={() => setPanel("Configurações")}>
           <Settings2 />
         </button>
@@ -449,8 +478,24 @@ function App({ member }: { member: Member | null }) {
               </p>
             </>
           )}
+          {panel === "Áudio e vídeo" && <MediaTest />}
+          {panel === "Desempenho" && (
+            <Diagnostics
+              options={settings.current}
+              people={players.length}
+              local={!member}
+            />
+          )}
           {panel === "Configurações" && (
             <>
+              <button className="row" onClick={() => setPanel("Áudio e vídeo")}>
+                Testar áudio e vídeo
+                <ArrowRight />
+              </button>
+              <button className="row" onClick={() => setPanel("Desempenho")}>
+                Desempenho e diagnóstico
+                <ArrowRight />
+              </button>
               <button className="row" onClick={() => setLabels(!labels)}>
                 <Tag />
                 Nomes dos ambientes <b>{labels ? "Visíveis" : "Ocultos"}</b>
@@ -534,7 +579,7 @@ function App({ member }: { member: Member | null }) {
                 </>
               )}
               <p>
-                Bather 0.5.4 ·{" "}
+                Bather 0.6.3 ·{" "}
                 {member
                   ? member.admin
                     ? "Administrador"

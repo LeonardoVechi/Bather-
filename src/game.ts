@@ -16,7 +16,18 @@ export type Peer = Point & {
   dir: number;
   sit: boolean;
 };
+export type Metrics = {
+  fps: number;
+  latency: number;
+  state: string;
+  rx: number;
+  tx: number;
+  calls: string;
+};
 export type Options = {
+  metrics: Metrics;
+  limit: number;
+  resume?: (id: string) => void;
   layoutEvent?: (data: {
     layout?: Layout;
     layoutError?: string;
@@ -59,10 +70,26 @@ export function start(
     until = 0,
     lastInput = -Infinity,
     manual = "Disponível";
+  const encoder = new TextEncoder();
+  const stats = opt.metrics;
+  let appliedRate = 0,
+    frames = 0,
+    stamp = performance.now(),
+    attempt = 0,
+    beat = 0,
+    lastPong = 0,
+    roster: Peer[] = [],
+    terminal = false;
+  function transmit(msg: object) {
+    if (socket?.readyState !== WebSocket.OPEN) return;
+    const raw = JSON.stringify(msg);
+    stats.tx += encoder.encode(raw).length;
+    socket.send(raw);
+  }
   opt.emit = (msg: object) => {
     if ("type" in msg && msg.type === "state" && "value" in msg)
       manual = String(msg.value);
-    if (socket?.readyState === WebSocket.OPEN) socket.send(JSON.stringify(msg));
+    transmit(msg);
   };
   function activity() {
     const now = performance.now();
@@ -86,14 +113,51 @@ export function start(
     { image: Phaser.GameObjects.Image; label: HTMLDivElement }
   >();
   function connect() {
-    if (disposed) return;
+    if (
+      disposed ||
+      terminal ||
+      socket?.readyState === WebSocket.OPEN ||
+      socket?.readyState === WebSocket.CONNECTING
+    )
+      return;
+    clearTimeout(retry);
+    stats.state = attempt ? "Reconectando" : "Conectando";
     const ws = new WebSocket(
       new URL("/api/office", location.href.replace(/^http/, "ws")),
     );
     socket = ws;
+    const probe = () => {
+      if (socket !== ws || ws.readyState !== 1) return;
+      if (!document.hidden && performance.now() - lastPong > 15500) {
+        ws.close(4100, "timeout");
+        return;
+      }
+      transmit({ type: "ping", at: performance.now() });
+    };
+    ws.onopen = () => {
+      lastPong = performance.now();
+      probe();
+      beat = window.setInterval(probe, 4000);
+    };
+
     ws.onmessage = (e) => {
       if (disposed) return;
+      stats.rx += encoder.encode(e.data).length;
       const data = JSON.parse(e.data);
+      if (data.pong !== undefined) {
+        lastPong = performance.now();
+        stats.latency = Math.round(lastPong - data.pong);
+        stats.state = stats.latency > 250 ? "Instável" : "Estável";
+        return;
+      }
+      if (data.changes?.length) {
+        const changed = new Map<string, Peer>(
+          data.changes.map((p: Peer) => [p.uid, p]),
+        );
+        data.players = roster.map((p) =>
+          changed.has(p.uid) ? { ...p, ...changed.get(p.uid) } : p,
+        );
+      }
       if (
         data.rooms ||
         data.door ||
@@ -112,7 +176,12 @@ export function start(
         opt.message?.(data.from + "  " + data.reaction + "  →  " + data.to);
       if (data.self) {
         keys.clear();
-        if (!ready) opt.emit?.({ type: "state", value: manual });
+        if (!ready) {
+          if (attempt) opt.message?.("Conexão restabelecida.");
+          attempt = 0;
+          opt.emit?.({ type: "state", value: manual });
+          if (data.resume) opt.resume?.(data.resume);
+        }
         const p: Peer = data.self;
         uid = p.uid;
         ready = true;
@@ -124,6 +193,7 @@ export function start(
         onMove(locationAt(pos), sit);
       }
       if (data.players) {
+        roster = data.players;
         opt.roster?.(data.players, uid);
         peers = data.players.filter((p: Peer) => p.uid !== uid);
         status?.(data.players.length + " online");
@@ -132,6 +202,11 @@ export function start(
     ws.onclose = (e) => {
       if (disposed) return;
       ready = false;
+      roster = [];
+      clearInterval(beat);
+      stats.latency = -1;
+      stats.state = "Desconectado";
+      terminal = e.code === 4001 || e.code === 4009 || e.code === 4003;
       opt.layoutEvent?.({ layoutError: "Desconectado" });
       opt.chat?.({ reset: true });
       opt.voice?.({ event: "end", reason: "Conexão interrompida" });
@@ -152,13 +227,24 @@ export function start(
         return;
       }
       status?.("Reconectando…");
-      retry = window.setTimeout(connect, 1500);
+      stats.state = navigator.onLine ? "Reconectando" : "Sem rede";
+      retry = window.setTimeout(
+        connect,
+        Math.min(15000, 800 * 2 ** Math.min(5, attempt++)) +
+          Math.random() * 400,
+      );
     };
   }
-  if (status) connect();
+  const visibility = () => {
+    if (!document.hidden) lastPong = performance.now();
+  };
+  if (status) {
+    connect();
+    window.addEventListener("online", connect);
+    document.addEventListener("visibilitychange", visibility);
+  }
   function send(q: Point, seated = false) {
-    if (socket?.readyState === WebSocket.OPEN)
-      socket.send(JSON.stringify({ x: q.x, y: q.y, sit: seated }));
+    transmit({ x: q.x, y: q.y, sit: seated });
   }
   const directions: Record<string, number[]> = {
     s: [0, 1, 0],
@@ -232,6 +318,22 @@ export function start(
       });
     }
     update(time: number, dt: number) {
+      frames++;
+      const now = performance.now();
+      if (now - stamp >= 1000) {
+        stats.fps = Math.round((frames * 1000) / (now - stamp));
+        stamp = now;
+        frames = 0;
+      }
+      // Phaser selects the capped loop at boot and reads the interval on every tick.
+      const rate = document.hidden ? 5 : opt.limit;
+      if (appliedRate !== rate) {
+        appliedRate = rate;
+        Object.assign(this.game.loop, {
+          fpsLimit: rate,
+          _limitRate: 1000 / rate - 1,
+        });
+      }
       if (this.mapVersion !== layout.version) {
         this.mapVersion = layout.version;
         this.background.getContext("2d")!.drawImage(office(), 0, 0);
@@ -276,7 +378,7 @@ export function start(
         }
       }
       if (t < 1 && !opt.paused) {
-        t = Math.min(1, t + dt / 125);
+        t = Math.min(1, t + Math.min(125, dt) / 125);
         if (t === 1) {
           pos = target;
           sit = seats.has(id(pos)) && !route.length && !keys.size;
@@ -304,10 +406,11 @@ export function start(
       const g = this.trail.clear();
       g.fillStyle(0x1d1b39, 0.38).fillEllipse(x, y + 4, 23, 8);
       g.lineStyle(1.5, 0x75ffce).strokeEllipse(x, y + 4, 23, 8);
-      for (const q of route) {
-        const [a, b] = center(q);
-        g.fillStyle(0xffffff, 0.8).fillCircle(a, b, 2);
-      }
+      if (opt.limit > 20)
+        for (const q of route) {
+          const [a, b] = center(q);
+          g.fillStyle(0xffffff, 0.8).fillCircle(a, b, 2);
+        }
       const pointer = this.input.activePointer;
       const m = cam.getWorldPoint(pointer.x, pointer.y);
       const hover = { x: Math.floor(m.x / 16), y: Math.floor(m.y / 16) };
@@ -363,6 +466,15 @@ export function start(
           };
           actors.set(p.uid, a);
         }
+        const visible =
+          Math.abs(px - camX) * zoom < w / 2 + 100 &&
+          Math.abs(py - camY) * zoom < h / 2 + 100;
+        a.label.hidden = !visible;
+        if (!visible) {
+          a.image.setVisible(false).setPosition(px, py + 7);
+          continue;
+        }
+        a.image.setVisible(true);
         const dx = px - a.image.x,
           dy = py + 7 - a.image.y;
         const distance = Math.hypot(dx, dy);
@@ -381,15 +493,17 @@ export function start(
             avatar(p.tone, p.dir, gait % 3, p.sit, p.look),
           );
         const overlap = Math.abs(ax - x) < 15 && Math.abs(ay - y - 7) < 20;
+        if (a.image.texture.key !== texture) a.image.setTexture(texture);
         a.image
-          .setTexture(texture)
           .setDepth(ay - 7)
           .setPosition(ax, ay)
           .setAlpha(overlap ? 0.7 : 1);
         g.fillStyle(0x1d1b39, 0.38).fillEllipse(ax, ay - 3, 23, 8);
         if (a.label.textContent !== p.name) a.label.textContent = p.name;
-        a.label.style.setProperty("--dot", dot(p.state));
-        a.label.title = p.name + " · " + p.state;
+        if (a.label.title !== p.name + " · " + p.state) {
+          a.label.style.setProperty("--dot", dot(p.state));
+          a.label.title = p.name + " · " + p.state;
+        }
         if (located === p)
           g.lineStyle(2, 0xffd070).strokeCircle(
             ax,
@@ -421,6 +535,7 @@ export function start(
   }
   const game = new Phaser.Game({
     type: Phaser.CANVAS,
+    fps: { limit: opt.limit, smoothStep: false },
     parent: node,
     transparent: true,
     pixelArt: true,
@@ -435,6 +550,9 @@ export function start(
   });
   return () => {
     disposed = true;
+    clearInterval(beat);
+    window.removeEventListener("online", connect);
+    document.removeEventListener("visibilitychange", visibility);
     events.forEach((event) => window.removeEventListener(event, activity));
     clearTimeout(retry);
     socket?.close();
