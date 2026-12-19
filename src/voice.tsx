@@ -377,15 +377,17 @@ export function Voice({
     [speaking, setSpeaking] = useState<string[]>([]),
     [connected, setConnected] = useState(false);
   const me = players.find((p) => p.uid === self);
-  const nearby = me
-    ? players.filter(
-        (p) =>
-          p.uid !== self &&
-          locationAt(me) === locationAt(p) &&
-          Math.hypot(p.x - me.x, p.y - me.y) <= 3 &&
-          !members.some((m) => m.uid === p.uid),
-      )
-    : [];
+  const meeting = !!me && locationAt(me) < 3;
+  const nearby =
+    me && !meeting
+      ? players.filter(
+          (p) =>
+            p.uid !== self &&
+            locationAt(me) === locationAt(p) &&
+            Math.hypot(p.x - me.x, p.y - me.y) <= 3 &&
+            !members.some((m) => m.uid === p.uid),
+        )
+      : [];
   function reset() {
     call.current?.close();
     call.current = null;
@@ -473,7 +475,11 @@ export function Voice({
         const distance = p ? Math.hypot(p.x - me.x, p.y - me.y) : Infinity;
         const gain =
           p && locationAt(p) === locationAt(me)
-            ? (Math.max(0, Math.min(1, (6 - distance) / 3)) * volume) / 100
+            ? ((locationAt(me) < 3
+                ? 1
+                : Math.max(0, Math.min(1, (6 - distance) / 3))) *
+                volume) /
+              100
             : 0;
         level.volume.gain.setTargetAtTime(gain, a.ctx.currentTime, 0.04);
         level.meter.getByteTimeDomainData(data);
@@ -486,9 +492,22 @@ export function Voice({
     const timer = setInterval(updateLevels, 80);
     return () => clearInterval(timer);
   }, [players, members, self, volume]);
-  if (!invite && !members.length && !nearby.length) return null;
+  if (!invite && !members.length && !nearby.length && !meeting) return null;
   return (
     <section className="voice" aria-label="Chamada por proximidade">
+      {meeting && !members.length && !invite && (
+        <div>
+          <button
+            className="accept"
+            onClick={() => {
+              if (prepare()) call.current?.send("meeting");
+            }}
+          >
+            <Phone />
+            Entrar no áudio da sala
+          </button>
+        </div>
+      )}
       {members.length > 0 && (
         <>
           {call.current && (

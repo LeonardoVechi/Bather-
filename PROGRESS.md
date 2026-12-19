@@ -1,3 +1,11 @@
+# Bather 0.4.0 • salas de reunião
+
+Use Ambientes ou caminhe até uma porta. A Diretoria (6 lugares) exige que o administrador abra a sala e convide os demais. A Sala de reunião (10) é pública. Na Sala de foco (4), a primeira pessoa entra livremente e as seguintes usam Solicitar entrada. O botão no alto do mapa exibe ocupação e pedidos.
+
+O primeiro ocupante organiza a sala. Pode aceitar, recusar, convidar, remover e trancar. Convites valem um minuto e uma entrada. Trancar invalida convites e pedidos. Quem for removido precisa de novo convite enquanto a reunião existir. Se o organizador sair, o próximo ocupante assume. Quando todos saem, a sala é reiniciada.
+
+Clique em Entrar no áudio da sala para falar com os demais participantes, mesmo em lados opostos. A câmera é opcional. Sair na barra da chamada encerra apenas a mídia. Sair da sala no painel superior leva ao escritório. Os avatares e nomes continuam visíveis no mapa.
+
 # Bather 0.3.1 • vídeo por proximidade
 
 Inicie uma conversa de áudio com outra conta e aguarde a conexão. Clique em Ligar câmera e autorize o navegador. Cada participante controla sua própria câmera. O vídeo fica visível para todos da conversa, inclusive colegas que entrarem depois. A prévia local é espelhada. A borda verde identifica quem fala.

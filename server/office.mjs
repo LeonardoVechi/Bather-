@@ -2,7 +2,8 @@ import { WebSocketServer } from "ws";
 import { randomUUID } from "node:crypto";
 import { trusted } from "./origin.mjs";
 import { createVoice } from "./voice.mjs";
-import { free, id, seats } from "../src/map.ts";
+import { free, id, seats, locationAt } from "../src/map.ts";
+import { createRooms } from "./rooms.mjs";
 
 export function move(p, q, now) {
   if (!q || !Number.isInteger(q.x) || !Number.isInteger(q.y) || !free(q))
@@ -26,6 +27,7 @@ export function attachOffice(server, session, directory) {
   const hub = new WebSocketServer({ noServer: true, maxPayload: 16384 });
   const online = new Map();
   const voice = createVoice(online);
+  const meetings = createRooms(online, voice);
   let dirty = false;
   async function roster() {
     const people = await directory();
@@ -39,12 +41,17 @@ export function attachOffice(server, session, directory) {
     if (!dirty) return;
     dirty = false;
     const msg = JSON.stringify({
+      rooms: meetings.snapshot(),
       players: Array.from(online.values(), (s) => s.player),
     });
     for (const s of online.values()) if (s.readyState === 1) s.send(msg);
   }
   function join(ws, user, cookie) {
     const old = online.get(user.email);
+    if (!old && online.size >= 30) {
+      ws.close(4009, "capacity");
+      return;
+    }
     const p = old?.player || {
       uid: randomUUID(),
       name: user.name,
@@ -71,6 +78,8 @@ export function attachOffice(server, session, directory) {
       }
     }
     ws.player = p;
+    ws.identity = user.email;
+    ws.admin = user.admin;
     let manual = "Disponível",
       active = performance.now(),
       lastReaction = -Infinity;
@@ -91,6 +100,7 @@ export function attachOffice(server, session, directory) {
     ws.on("close", () => {
       voice.leave(ws, "Participante desconectado");
       if (online.get(user.email) === ws) {
+        meetings.disconnect(ws);
         online.delete(user.email);
         if (online.size) void roster().catch(console.error);
         dirty = true;
@@ -127,6 +137,11 @@ export function attachOffice(server, session, directory) {
         return ws.close(4002);
       }
       if (q?.type === "voice") return voice.handle(ws, q, now);
+      if (q?.type === "room") {
+        meetings.handle(ws, q, now);
+        dirty = true;
+        return;
+      }
       if (q?.type === "state") {
         if (
           ["Disponível", "Ausente", "Ocupado", "Em reunião"].includes(q.value)
@@ -156,7 +171,14 @@ export function attachOffice(server, session, directory) {
         dest.send(msg);
         ws.send(msg);
       } else if (q?.type !== "active") {
-        if (move(p, q, now)) {
+        const next = { ...p };
+        if (move(next, q, now)) {
+          if (
+            locationAt(next) !== locationAt(p) &&
+            !meetings.enter(ws, locationAt(next), now)
+          )
+            return;
+          Object.assign(p, next);
           ws.lastStep = now;
           dirty = true;
           if (ws.voice || ws.invite) voice.tick(now);

@@ -15,6 +15,7 @@ export type Peer = Point & {
   sit: boolean;
 };
 export type Options = {
+  meeting?: (data: import("./meetings").MeetingEvent) => void;
   voice?: (message: import("./voice").VoiceMessage) => void;
   roster?: (players: Peer[], self: string) => void;
   offline?: (people: Pick<Peer, "name" | "tone">[]) => void;
@@ -84,11 +85,21 @@ export function start(
     ws.onmessage = (e) => {
       if (disposed) return;
       const data = JSON.parse(e.data);
+      if (
+        data.rooms ||
+        data.door ||
+        data.pass ||
+        data.requests ||
+        data.roomMessage
+      )
+        opt.meeting?.(data);
+      if (data.roomMessage) opt.message?.(data.roomMessage);
       if (data.voice) opt.voice?.(data.voice);
       if (data.offline) opt.offline?.(data.offline);
       if (data.reaction)
         opt.message?.(data.from + "  " + data.reaction + "  →  " + data.to);
       if (data.self) {
+        keys.clear();
         if (!ready) opt.emit?.({ type: "state", value: manual });
         const p: Peer = data.self;
         uid = p.uid;
@@ -116,6 +127,10 @@ export function start(
       opt.offline?.([]);
       if (e.code === 4001) {
         status?.("Outra aba ativa");
+        return;
+      }
+      if (e.code === 4009) {
+        status?.("Escritório lotado");
         return;
       }
       if (e.code === 4003) {

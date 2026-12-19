@@ -57,7 +57,7 @@ export function createVoice(online, env = process.env) {
           ),
         )
         .catch(() => console.warn("Falha ao remover participante do LiveKit"));
-    if (r.members.size === 1)
+    if (r.members.size === 1 && !r.meeting)
       leave([...r.members][0], reason || "Conversa encerrada");
     if (!r.members.size) rooms.delete(r);
     else sync(r);
@@ -111,11 +111,28 @@ export function createVoice(online, env = process.env) {
   }
   function handle(s, q, now) {
     const r = s.voice;
+    const zone = locationAt(s.player);
+    if (q.op === "meeting") {
+      if (zone >= 3 || r || s.invite)
+        return send(s, { event: "error", reason: "Entre na sala primeiro." });
+      const room = [...rooms].find((x) => x.meeting && x.zone === zone) ?? {
+        id: randomUUID(),
+        members: new Set(),
+        far: new Map(),
+        zone,
+        meeting: true,
+      };
+      rooms.add(room);
+      void join(s, room);
+      sync(room);
+      return;
+    }
     if (q.op === "leave") {
       leave(s, "Conversa encerrada");
       return;
     }
     if (q.op === "invite") {
+      if (zone < 3) return;
       if (s.invite) return;
       const b = [...online.values()].find((x) => x.player.uid === q.to);
       if (
@@ -204,7 +221,7 @@ export function createVoice(online, env = process.env) {
           leave(s, "Mudança de ambiente");
           continue;
         }
-        if (!others.some((x) => distance(x, s) > 5)) {
+        if (r.meeting || !others.some((x) => distance(x, s) > 5)) {
           r.far.delete(s);
           continue;
         }

@@ -615,3 +615,38 @@ main:has(.voice) aside {
 .voice:fullscreen video {
   object-fit: contain;
 }
+.room-tools {
+  position: absolute;
+  z-index: 3;
+  top: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #132538;
+  color: var(--mint);
+  border: 1px solid #54877f;
+  box-shadow: 0 3px 14px #0004;
+  white-space: nowrap;
+}
+.place span {
+  font-size: 11px;
+  color: #ecf7ff;
+}
+.occupant {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 6px 0;
+  border-bottom: 1px solid var(--edge);
+  overflow-wrap: anywhere;
+}
+.occupant button {
+  color: var(--mint);
+}
+dialog details {
+  margin: 15px 0;
+}
+dialog summary {
+  cursor: pointer;
+  color: var(--mint);
+}

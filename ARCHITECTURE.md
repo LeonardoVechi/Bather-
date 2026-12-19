@@ -1,5 +1,9 @@
 # Decisões técnicas
 
+## Versão 0.4.0
+
+O servidor verifica a transição de zona antes de aplicar um movimento. A ocupação e as permissões duram até o esvaziamento da sala. A autorização é por conexão e a remoção bloqueia a conta até novo convite. O canal room recebe knock, invite, deny, lock e remove. O ingresso de mídia é explícito via voice/meeting e deriva da posição validada. Uma única conversa por sala substitui a regra de distância nas três salas. Ao mudar de zona, desconectar ou ser removido, o jogador sai da mídia. O limite de 30 contas simultâneas é de admissão, sem garantia de desempenho.
+
 ## Versão 0.3.1
 
 O WebRTC reserva um transceptor de vídeo na negociação da chamada. A câmera só é solicitada por ação do participante. A substituição da faixa no emissor preserva a conexão de áudio. Os elementos de vídeo ficam sem som, pois o áudio continua na cadeia Web Audio existente. O servidor sincroniza o estado da câmera somente entre membros da chamada. A captura solicita 640 × 360 em dupla e 480 × 270 em grupos maiores, conforme suporte do dispositivo. O modo opcional LiveKit autoriza microfone e câmera, com publicação sob demanda.

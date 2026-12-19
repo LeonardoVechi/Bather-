@@ -25,6 +25,7 @@ import "@fontsource-variable/inter";
 import "./style.css";
 import { start, type Options, type Peer, dot } from "./game";
 import { People } from "./people";
+import { Meeting, modes, type RoomInfo, type MeetingEvent } from "./meetings";
 import { Voice } from "./voice";
 import { rooms } from "./map";
 import { avatar } from "./art";
@@ -38,6 +39,10 @@ const colors = [
   "#ffc84a",
 ];
 function App({ member }: { member: Member | null }) {
+  const [zones, setZones] = useState<RoomInfo[]>([]);
+  const [door, setDoor] = useState<MeetingEvent["door"]>();
+  const [pass, setPass] = useState<MeetingEvent["pass"]>();
+  const [requests, setRequests] = useState<string[]>([]);
   const [online, setOnline] = useState("Conectando…");
   const [players, setPlayers] = useState<Peer[]>([]),
     [self, setSelf] = useState(""),
@@ -71,6 +76,19 @@ function App({ member }: { member: Member | null }) {
     [labels, setLabels] = useState(true),
     [full, setFull] = useState(false);
   const settings = useRef<Options>({
+    meeting: (event) => {
+      if (event.rooms) setZones(event.rooms);
+      if (event.requests) setRequests(event.requests);
+      if (event.door) {
+        setDoor(event.door);
+        setPanel("Entrada na sala");
+      }
+      if (event.pass) {
+        setPass(event.pass);
+        setPanel("Convite para sala");
+      }
+      if (event.roomMessage?.includes("removeu")) setPanel("");
+    },
     roster: (players, uid) => {
       setPlayers(players);
       setSelf(uid);
@@ -126,6 +144,12 @@ function App({ member }: { member: Member | null }) {
     settings.current.go = i;
     setPanel("");
   };
+  const zone = zones[room];
+  const manage = (op: string, to?: string) =>
+    settings.current.emit?.({ type: "room", op, to, zone: room });
+  useEffect(() => {
+    if (!zone || zone.owner !== self) setRequests([]);
+  }, [room, zone?.owner, self]);
   const portrait = avatar(tone).toDataURL();
   return (
     <>
@@ -168,6 +192,18 @@ function App({ member }: { member: Member | null }) {
         </button>
       </header>
       <main>
+        {zone && self && (
+          <button
+            className="room-tools"
+            onClick={() => setPanel("Gerenciar sala")}
+          >
+            {rooms[room][0]} · {zone.count}/{zone.limit}{" "}
+            {zone.locked ? "🔒" : ""}{" "}
+            {requests.length
+              ? " · " + requests.length + " pedido(s)"
+              : " · Participantes"}
+          </button>
+        )}
         {member && (
           <Voice options={settings.current} players={players} self={self} />
         )}
@@ -193,6 +229,18 @@ function App({ member }: { member: Member | null }) {
         {rooms.map(([n], i) => (
           <button key={n} className="place" hidden onClick={() => travel(i)}>
             {n}
+            {zones[i] && (
+              <span title={modes[i]}>
+                {zones[i].locked
+                  ? "🔒"
+                  : i === 0
+                    ? "🔑"
+                    : i === 2
+                      ? "🔔"
+                      : "🟢"}{" "}
+                {zones[i].count}/{zones[i].limit}
+              </span>
+            )}
           </button>
         ))}
         <div id="tag">
@@ -274,6 +322,57 @@ function App({ member }: { member: Member | null }) {
               <X />
             </button>
           </h2>
+          {panel === "Entrada na sala" && door && (
+            <>
+              <p>
+                {rooms[door.zone][0]} · {door.reason}
+              </p>
+              {door.ask && (
+                <button
+                  className="save"
+                  onClick={() => {
+                    settings.current.emit?.({
+                      type: "room",
+                      zone: door.zone,
+                      op: "knock",
+                    });
+                    setPanel("");
+                  }}
+                >
+                  Solicitar entrada
+                </button>
+              )}
+              <button className="row" onClick={() => setPanel("")}>
+                Cancelar
+              </button>
+            </>
+          )}
+          {panel === "Convite para sala" && pass && (
+            <>
+              <p>
+                {pass.from} autorizou sua entrada em {rooms[pass.zone][0]} por
+                um minuto. O microfone e a câmera continuam desligados até você
+                ativá-los.
+              </p>
+              <button className="save" onClick={() => travel(pass.zone)}>
+                Ir para a sala
+              </button>
+              <button className="row" onClick={() => setPanel("")}>
+                Agora não
+              </button>
+            </>
+          )}
+          {panel === "Gerenciar sala" && zone && (
+            <Meeting
+              room={room}
+              info={zone}
+              players={players}
+              self={self}
+              requests={requests}
+              send={manage}
+              leave={() => travel(3)}
+            />
+          )}
           {panel === "Ambientes" && (
             <>
               <p>Escolha um destino para caminhar até lá.</p>
@@ -281,6 +380,12 @@ function App({ member }: { member: Member | null }) {
                 <button key={n} className="row" onClick={() => travel(i)}>
                   {room === i ? <LocateFixed /> : <Navigation />}
                   {n}
+                  {zones[i] && (
+                    <small>
+                      {zones[i].locked ? "Trancada" : modes[i]} ·{" "}
+                      {zones[i].count}/{zones[i].limit}
+                    </small>
+                  )}
                   <ArrowRight />
                 </button>
               ))}
@@ -350,7 +455,7 @@ function App({ member }: { member: Member | null }) {
                 </>
               )}
               <p>
-                Bather 0.3.1 ·{" "}
+                Bather 0.4.0 ·{" "}
                 {member
                   ? member.admin
                     ? "Administrador"
