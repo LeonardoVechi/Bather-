@@ -1,5 +1,13 @@
 # Decisões técnicas
 
+## Versão 0.3.0
+
+O servidor valida proximidade, ambiente, aceite e participantes por meio do WebSocket autenticado. Por padrão o WebRTC conecta diretamente os navegadores da rede local sem serviços de terceiros. A conexão direta pode revelar endereços de rede entre participantes. O cliente usa Web Audio para medir atividade e ajustar ganho. Não há gravação.
+
+Para usar LiveKit opcionalmente, defina LIVEKIT_URL (wss), LIVEKIT_API_KEY e LIVEKIT_API_SECRET no ambiente do processo servidor antes de iniciar o Vite. Não use prefixo VITE_ nem salve segredos no projeto. As três variáveis ativam o transporte LiveKit. Sem elas, o áudio segue direto. O backend emite tokens limitados à sala e à publicação do microfone. Este modo requer validação contra uma instância real e pode gerar custos no provedor.
+
+Testes de regras em server/voice.test.mjs. O piloto de voz deve validar também permissão negada, perda de rede e fones em dois dispositivos físicos.
+
 ## Versão 0.2.3
 
 O processo local mantém uma única instância PGlite e um mapa compartilhado. A API de administração /api/network aceita ativação e desligamento apenas de um administrador no endereço de loopback. O HTTPS optativo entrega o HTML compilado em memória e rotas explicitamente permitidas, com WSS em /api/office. O host e a origem devem corresponder ao endereço e porta do socket. Cookies remotos usam Secure. A troca do endereço Wi-Fi desliga o compartilhamento. O certificado autoassinado por IP vale 90 dias e fica em %LOCALAPPDATA%/Bather/tls. O comando npm run test:lan exige uma compilação prévia e simula a rede via loopback.

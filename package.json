@@ -1,17 +1,19 @@
 {
   "name": "bather",
-  "version": "0.2.3",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {
     "dev": "vite --configLoader native --host 127.0.0.1",
     "build": "tsc --noEmit && vite build",
-    "test": "node --test test.mjs server/auth.test.mjs",
+    "test": "node --test test.mjs server/auth.test.mjs server/voice.test.mjs",
     "test:lan": "node --test server/network.test.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.6.3",
     "@fontsource-variable/inter": "^5.2.5",
+    "livekit-client": "^2.26.3",
+    "livekit-server-sdk": "^2.21.0",
     "lucide-react": "^0.540.0",
     "phaser": "3.90.0",
     "react": "^19.1.0",

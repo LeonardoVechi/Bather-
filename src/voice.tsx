@@ -1,0 +1,461 @@
+import React, { useState, useRef, useEffect } from "react";
+import { Mic, MicOff, Phone, PhoneOff, Volume2 } from "lucide-react";
+import type { Options, Peer } from "./game";
+import { locationAt } from "./map";
+import type { Room } from "livekit-client";
+
+type Participant = {
+  name: string;
+  uid: string;
+  ready: boolean;
+  muted: boolean;
+};
+type Joined = {
+  event: "joined";
+  id: string;
+  uid: string;
+  members: Participant[];
+  url?: string;
+  token?: string;
+};
+type Invite = {
+  event: "incoming" | "outgoing";
+  name: string;
+  group?: Participant[];
+};
+export type VoiceMessage =
+  | Joined
+  | Invite
+  | { event: "members"; id: string; members: Participant[] }
+  | {
+      event: "signal";
+      id: string;
+      from: string;
+      signal: RTCSessionDescriptionInit;
+    }
+  | { event: "end" | "cancel" | "error"; reason: string };
+type Level = {
+  source: MediaStreamAudioSourceNode;
+  meter: AnalyserNode;
+  volume: GainNode;
+  element?: HTMLAudioElement;
+};
+
+class AudioCall {
+  ctx = new AudioContext();
+  group?: Joined;
+  mic?: MediaStreamTrack;
+  live?: Room;
+  closed = false;
+  links = new Map<string, RTCPeerConnection>();
+  audio = new Map<string, Level>();
+  connected(count: number) {
+    return (
+      this.audio.size === count &&
+      this.ctx.state === "running" &&
+      [...this.links.values()].every((pc) => pc.connectionState === "connected")
+    );
+  }
+  constructor(
+    public options: Options,
+    public failure: (msg: string) => void,
+  ) {
+    void this.ctx.resume();
+  }
+  send(op: string, fields: object = {}) {
+    if (!this.closed)
+      this.options.emit?.({ type: "voice", op, id: this.group?.id, ...fields });
+  }
+  remove(uid: string) {
+    const a = this.audio.get(uid);
+    if (a) {
+      a.source.disconnect();
+      a.meter.disconnect();
+      a.volume.disconnect();
+      if (a.element) a.element.srcObject = null;
+      this.audio.delete(uid);
+    }
+  }
+  attach(uid: string, track: MediaStreamTrack) {
+    if (
+      this.closed ||
+      track.kind !== "audio" ||
+      !this.group?.members.some((m) => m.uid === uid)
+    )
+      return;
+    this.remove(uid);
+    const stream = new MediaStream([track]);
+    const source = this.ctx.createMediaStreamSource(stream),
+      meter = this.ctx.createAnalyser(),
+      volume = this.ctx.createGain();
+    meter.fftSize = 512;
+    source.connect(meter);
+    const level: Level = { source, meter, volume };
+    if (uid !== this.group.uid) {
+      // Chromium needs a media sink to start pulling remote WebRTC frames.
+      const el = new Audio();
+      el.muted = true;
+      el.srcObject = stream;
+      el.autoplay = true;
+      level.element = el;
+      volume.gain.value = 0;
+      meter.connect(volume).connect(this.ctx.destination);
+    }
+    this.audio.set(uid, level);
+  }
+  async start(group: Joined) {
+    this.group = group;
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({
+        audio: {
+          echoCancellation: true,
+          noiseSuppression: true,
+          autoGainControl: true,
+        },
+        video: false,
+      });
+      const mic = stream.getAudioTracks()[0];
+      if (this.closed) {
+        mic.stop();
+        return;
+      }
+      this.mic = mic;
+      mic.onended = () => this.failure("Microfone desconectado.");
+      this.attach(group.uid, mic);
+      if (group.url && group.token) {
+        const { Room, RoomEvent, Track } = await import("livekit-client");
+        if (this.closed) return;
+        const live = (this.live = new Room());
+        live.on(RoomEvent.TrackSubscribed, (track, _, p) =>
+          this.attach(p.identity, track.mediaStreamTrack),
+        );
+        live.on(RoomEvent.Disconnected, () => {
+          if (!this.closed) this.failure("LiveKit desconectado.");
+        });
+        await live.connect(group.url, group.token);
+        if (this.closed) {
+          await live.disconnect();
+          return;
+        }
+        await live.localParticipant.publishTrack(mic, {
+          source: Track.Source.Microphone,
+        });
+      }
+      this.send("ready");
+    } catch (e) {
+      if (!this.closed)
+        this.failure(
+          this.mic
+            ? "Falha ao conectar ao servidor de áudio."
+            : (e as Error).name === "NotAllowedError"
+              ? "Permita o microfone no navegador e tente de novo."
+              : "Microfone indisponível. Verifique o dispositivo e o HTTPS.",
+        );
+    }
+  }
+  update(members: Participant[]) {
+    const g = this.group;
+    if (!g) return;
+    g.members = members;
+    for (const uid of new Set([...this.audio.keys(), ...this.links.keys()]))
+      if (!members.some((m) => m.uid === uid)) {
+        this.remove(uid);
+        this.links.get(uid)?.close();
+        this.links.delete(uid);
+      }
+    if (g.url || !this.mic || !members.find((m) => m.uid === g.uid)?.ready)
+      return;
+    for (const m of members) {
+      if (!m.ready || m.uid === g.uid || this.links.has(m.uid)) continue;
+      const pc = new RTCPeerConnection({ iceServers: [] });
+      this.links.set(m.uid, pc);
+      pc.ontrack = (e) => {
+        if (this.links.get(m.uid) === pc) this.attach(m.uid, e.track);
+      };
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "failed" && !this.closed)
+          this.failure("Falha na conexão de voz. Verifique a rede local.");
+      };
+      pc.addTrack(this.mic);
+      if (g.uid < m.uid) void this.negotiate(m.uid);
+    }
+  }
+  async negotiate(to: string, signal?: RTCSessionDescriptionInit) {
+    const pc = this.links.get(to);
+    if (!pc) return;
+    try {
+      if (signal) {
+        if (
+          !["answer", "offer"].includes(signal.type) ||
+          !signal.sdp ||
+          !/^m=audio /m.test(signal.sdp) ||
+          /^m=(?!audio )/m.test(signal.sdp)
+        )
+          return;
+        await pc.setRemoteDescription(signal);
+        if (signal.type === "answer") return;
+      }
+      await pc.setLocalDescription();
+      if (pc.iceGatheringState !== "complete")
+        await new Promise<void>((resolve) => {
+          const timer = setTimeout(resolve, 2200);
+          pc.onicegatheringstatechange = () => {
+            if (pc.iceGatheringState === "complete") {
+              clearTimeout(timer);
+              resolve();
+            }
+          };
+        });
+      if (this.links.get(to) === pc)
+        this.send("signal", { to, signal: pc.localDescription });
+    } catch {
+      if (!this.closed && this.links.has(to))
+        this.failure("Falha ao negociar o áudio.");
+    }
+  }
+  close() {
+    if (this.closed) return;
+    this.closed = true;
+    this.mic?.stop();
+    for (const pc of this.links.values()) pc.close();
+    for (const uid of this.audio.keys()) this.remove(uid);
+    void this.live?.disconnect();
+    void this.ctx.close();
+  }
+}
+
+export function Voice({
+  options,
+  players,
+  self,
+}: {
+  options: Options;
+  players: Peer[];
+  self: string;
+}) {
+  const call = useRef<AudioCall | null>(null);
+  const [invite, setInvite] = useState<Invite>(),
+    [members, setMembers] = useState<Participant[]>([]),
+    [muted, mute] = useState(false),
+    [volume, setVolume] = useState(85),
+    [speaking, setSpeaking] = useState<string[]>([]),
+    [connected, setConnected] = useState(false);
+  const me = players.find((p) => p.uid === self);
+  const nearby = me
+    ? players.filter(
+        (p) =>
+          p.uid !== self &&
+          locationAt(me) === locationAt(p) &&
+          Math.hypot(p.x - me.x, p.y - me.y) <= 3 &&
+          !members.some((m) => m.uid === p.uid),
+      )
+    : [];
+  function reset() {
+    call.current?.close();
+    call.current = null;
+    setMembers([]);
+    setInvite(undefined);
+    mute(false);
+    setConnected(false);
+    setSpeaking([]);
+  }
+  function prepare() {
+    if (!navigator.mediaDevices?.getUserMedia || !window.RTCPeerConnection) {
+      options.message?.("Use Chrome ou Edge com HTTPS ou acesso local.");
+      return false;
+    }
+    if (!call.current) {
+      const audio = new AudioCall(options, (msg) => {
+        if (call.current !== audio) return;
+        audio.send("leave");
+        reset();
+        options.message?.(msg);
+      });
+      call.current = audio;
+    }
+    return true;
+  }
+  useEffect(() => {
+    options.voice = (m) => {
+      const a = call.current;
+      if (m.event === "incoming" || m.event === "outgoing") setInvite(m);
+      if (m.event === "cancel" || m.event === "error") {
+        setInvite(undefined);
+        if (!a?.group) reset();
+        options.message?.(m.reason);
+      }
+      if (m.event === "end") {
+        if (a?.group) options.message?.(m.reason);
+        reset();
+      }
+      if (m.event === "joined") {
+        if (!a) {
+          options.emit?.({ type: "voice", op: "leave" });
+          return;
+        }
+        setInvite(undefined);
+        setMembers(m.members);
+        void a.start(m);
+      }
+      if (m.event === "members" && a?.group?.id === m.id) {
+        if (m.members.length > a.group.members.length) setInvite(undefined);
+        a.update(m.members);
+        setMembers(m.members);
+      }
+      if (m.event === "signal" && a?.group?.id === m.id)
+        void a.negotiate(m.from, m.signal);
+    };
+    const leave = () => {
+      call.current?.send("leave");
+      reset();
+    };
+    window.addEventListener("pagehide", leave);
+    return () => {
+      delete options.voice;
+      window.removeEventListener("pagehide", leave);
+      call.current?.close();
+    };
+  }, [options]);
+  useEffect(() => {
+    if (!members.length) return;
+    const audio = call.current!;
+    const timer = setTimeout(() => {
+      if (!audio.closed && !audio.connected(members.length))
+        audio.failure("Não foi possível conectar todos os microfones.");
+    }, 30000);
+    return () => clearTimeout(timer);
+  }, [members.length]);
+  useEffect(() => {
+    if (!me || !members.length) return;
+    const data = new Uint8Array(512);
+    const updateLevels = () => {
+      const a = call.current;
+      if (!a) return;
+      const talking: string[] = [];
+      for (const [uid, level] of a.audio) {
+        const p = players.find((p) => p.uid === uid);
+        const distance = p ? Math.hypot(p.x - me.x, p.y - me.y) : Infinity;
+        const gain =
+          p && locationAt(p) === locationAt(me)
+            ? (Math.max(0, Math.min(1, (6 - distance) / 3)) * volume) / 100
+            : 0;
+        level.volume.gain.setTargetAtTime(gain, a.ctx.currentTime, 0.04);
+        level.meter.getByteTimeDomainData(data);
+        if (data.some((v) => Math.abs(v - 128) > 9)) talking.push(uid);
+      }
+      setConnected(a.connected(members.length));
+      setSpeaking((old) => (old.join() === talking.join() ? old : talking));
+    };
+    updateLevels();
+    const timer = setInterval(updateLevels, 80);
+    return () => clearInterval(timer);
+  }, [players, members, self, volume]);
+  if (!invite && !members.length && !nearby.length) return null;
+  return (
+    <section className="voice" aria-label="Conversa por proximidade">
+      {members.length > 0 && (
+        <>
+          <div className="listeners">
+            <b>{connected ? "Em conversa" : "Conectando…"}</b>
+            {members.map((m) => (
+              <span
+                key={m.uid}
+                className={
+                  speaking.includes(m.uid) && !m.muted ? "talking" : ""
+                }
+              >
+                {m.muted ? "🔇 " : ""}
+                {m.uid === self ? "Você" : m.name}
+              </span>
+            ))}
+          </div>
+          <div>
+            <button
+              disabled={!call.current?.mic}
+              aria-pressed={muted}
+              onClick={() => {
+                const a = call.current;
+                if (!a?.mic) return;
+                a.mic.enabled = muted;
+                a.send("mute", { value: !muted });
+                mute(!muted);
+              }}
+            >
+              {muted ? <MicOff /> : <Mic />}
+              {muted ? "Ativar mic" : "Silenciar"}
+            </button>
+            <Volume2 size={16} />
+            <input
+              aria-label="Volume da conversa"
+              type="range"
+              min="0"
+              max="100"
+              value={volume}
+              onChange={(e) => setVolume(+e.target.value)}
+            />
+            <button
+              className="hang"
+              onClick={() => {
+                call.current?.send("leave");
+                reset();
+              }}
+            >
+              <PhoneOff />
+              Sair
+            </button>
+          </div>
+        </>
+      )}
+      {invite ? (
+        <div>
+          {invite.event === "incoming" ? (
+            <>
+              <span>
+                {invite.name} quer conversar
+                {invite.group?.length
+                  ? " com " +
+                    invite.group
+                      .filter((p) => p.name !== invite.name)
+                      .map((p) => p.name)
+                      .join(", ")
+                  : ""}
+              </span>
+              <button
+                className="accept"
+                onClick={() => {
+                  if (prepare()) call.current?.send("accept");
+                }}
+              >
+                Aceitar
+              </button>
+            </>
+          ) : (
+            <span>Aguardando {invite.name}…</span>
+          )}
+          <button
+            onClick={() => options.emit?.({ type: "voice", op: "cancel" })}
+          >
+            {invite.event === "incoming" ? "Recusar" : "Cancelar"}
+          </button>
+        </div>
+      ) : (
+        members.length < 5 &&
+        nearby.length > 0 && (
+          <div className="nearby">
+            {nearby.map((p) => (
+              <button
+                key={p.uid}
+                onClick={() => {
+                  if (prepare()) call.current?.send("invite", { to: p.uid });
+                }}
+              >
+                <Phone />
+                {members.length ? "Convidar" : "Conversar com"} {p.name}
+              </button>
+            ))}
+          </div>
+        )
+      )}
+    </section>
+  );
+}

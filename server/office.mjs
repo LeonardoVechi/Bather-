@@ -1,6 +1,7 @@
 import { WebSocketServer } from "ws";
 import { randomUUID } from "node:crypto";
 import { trusted } from "./origin.mjs";
+import { createVoice } from "./voice.mjs";
 import { free, id, seats } from "../src/map.ts";
 
 export function move(p, q, now) {
@@ -22,8 +23,9 @@ export function presence(manual, last, now) {
   return manual === "Disponível" && now - last >= 300000 ? "Ausente" : manual;
 }
 export function attachOffice(server, session, directory) {
-  const hub = new WebSocketServer({ noServer: true, maxPayload: 256 });
+  const hub = new WebSocketServer({ noServer: true, maxPayload: 16384 });
   const online = new Map();
+  const voice = createVoice(online);
   let dirty = false;
   async function roster() {
     const people = await directory();
@@ -83,9 +85,11 @@ export function attachOffice(server, session, directory) {
     ws.alive = true;
     online.set(user.email, ws);
     void roster().catch(console.error);
+    if (old) voice.leave(old, "Outra aba ativa");
     old?.close(4001, "duplicate");
     ws.on("error", () => ws.terminate());
     ws.on("close", () => {
+      voice.leave(ws, "Participante desconectado");
       if (online.get(user.email) === ws) {
         online.delete(user.email);
         if (online.size) void roster().catch(console.error);
@@ -115,13 +119,14 @@ export function attachOffice(server, session, directory) {
         since = now;
         count = 0;
       }
-      if (++count > 30) return ws.close(4008);
+      if (++count > 80) return ws.close(4008);
       let q;
       try {
         q = JSON.parse(raw.toString());
       } catch {
         return ws.close(4002);
       }
+      if (q?.type === "voice") return voice.handle(ws, q, now);
       if (q?.type === "state") {
         if (
           ["Disponível", "Ausente", "Ocupado", "Em reunião"].includes(q.value)
@@ -151,8 +156,11 @@ export function attachOffice(server, session, directory) {
         dest.send(msg);
         ws.send(msg);
       } else if (q?.type !== "active") {
-        if (move(p, q, now)) dirty = true;
-        else ws.send(JSON.stringify({ self: p }));
+        if (move(p, q, now)) {
+          ws.lastStep = now;
+          dirty = true;
+          if (ws.voice || ws.invite) voice.tick(now);
+        } else ws.send(JSON.stringify({ self: p }));
       }
       active = now;
       ws.activity(now);
@@ -171,6 +179,7 @@ export function attachOffice(server, session, directory) {
   }
   server.on("upgrade", upgrade);
   const tick = setInterval(() => {
+    voice.tick(performance.now());
     for (const s of online.values()) s.activity(performance.now());
     publish();
   }, 100);

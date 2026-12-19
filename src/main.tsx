@@ -25,6 +25,7 @@ import "@fontsource-variable/inter";
 import "./style.css";
 import { start, type Options, type Peer, dot } from "./game";
 import { People } from "./people";
+import { Voice } from "./voice";
 import { rooms } from "./map";
 import { avatar } from "./art";
 import { Access, Invite, Network, api, type Member } from "./access";
@@ -167,6 +168,9 @@ function App({ member }: { member: Member | null }) {
         </button>
       </header>
       <main>
+        {member && (
+          <Voice options={settings.current} players={players} self={self} />
+        )}
         {people && (
           <People
             options={settings.current}
@@ -346,7 +350,7 @@ function App({ member }: { member: Member | null }) {
                 </>
               )}
               <p>
-                Bather 0.2.3 ·{" "}
+                Bather 0.3.0 ·{" "}
                 {member
                   ? member.admin
                     ? "Administrador"

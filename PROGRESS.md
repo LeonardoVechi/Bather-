@@ -1,3 +1,11 @@
+# Bather 0.3.0 • áudio por proximidade
+
+Com o servidor ativo, entre com duas contas diferentes. No mesmo ambiente, aproxime os avatares até três células e clique em Conversar com. O convite expira em 30 segundos. Após o aceite, autorize o microfone nos dois navegadores. Use fones para evitar eco. A barra exibe os participantes e destaca quem fala. Use Silenciar, o controle de volume ou Sair. Cada participante pode convidar colegas próximos até o limite de cinco.
+
+O volume diminui ao se afastar. A conversa termina para quem ultrapassa cinco células por dois segundos ou troca de ambiente. Em uma dupla a saída de um encerra a conversa para ambos. A versão offline não tem chamadas.
+
+No Wi-Fi, ambos precisam confiar no certificado HTTPS e a rede precisa permitir comunicação direta entre clientes. Se houver falha, verifique permissões do microfone, saída de áudio e isolamento de dispositivos. Sem configuração adicional, a conexão usa WebRTC local sem servidor de retransmissão.
+
 # Bather 0.2.3 • acesso pelo Wi-Fi
 
 1. No computador anfitrião, execute `npm run build` depois de qualquer alteração no aplicativo. Execute `npm run dev` e mantenha o terminal aberto. O Git para Windows fornece o OpenSSL utilizado na geração do certificado.

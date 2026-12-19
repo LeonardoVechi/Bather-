@@ -487,3 +487,58 @@ input {
   padding: 12px 20px;
   pointer-events: none;
 }
+.voice {
+  position: absolute;
+  z-index: 4;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  background: #141f32f7;
+  box-shadow: 0 6px 24px #0006;
+  border: 1px solid #48727a;
+  border-radius: 16px;
+  padding: 5px 9px;
+  max-width: min(95%, 580px);
+  width: max-content;
+  font-size: 13px;
+}
+.voice > div {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.voice input {
+  width: 80px;
+  padding: 0;
+  margin: 0;
+  accent-color: var(--mint);
+}
+.voice .hang {
+  color: #ff8995;
+}
+.voice .accept,
+.nearby button {
+  color: var(--mint);
+}
+.voice .listeners {
+  padding: 6px;
+}
+.listeners span {
+  border-radius: 10px;
+  padding: 3px 7px;
+  background: #2d3b53;
+}
+.listeners .talking {
+  background: #174e47;
+  color: var(--mint);
+  outline: 1px solid var(--mint);
+}
+.voice .nearby {
+  max-height: 92px;
+  overflow: auto;
+}
+main:has(.voice) aside {
+  display: none;
+}

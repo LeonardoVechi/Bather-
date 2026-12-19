@@ -15,6 +15,7 @@ export type Peer = Point & {
   sit: boolean;
 };
 export type Options = {
+  voice?: (message: import("./voice").VoiceMessage) => void;
   roster?: (players: Peer[], self: string) => void;
   offline?: (people: Pick<Peer, "name" | "tone">[]) => void;
   select?: (uid: string) => void;
@@ -83,6 +84,7 @@ export function start(
     ws.onmessage = (e) => {
       if (disposed) return;
       const data = JSON.parse(e.data);
+      if (data.voice) opt.voice?.(data.voice);
       if (data.offline) opt.offline?.(data.offline);
       if (data.reaction)
         opt.message?.(data.from + "  " + data.reaction + "  →  " + data.to);
@@ -107,6 +109,7 @@ export function start(
     ws.onclose = (e) => {
       if (disposed) return;
       ready = false;
+      opt.voice?.({ event: "end", reason: "Conexão interrompida" });
       keys.clear();
       peers = [];
       opt.roster?.([], "");
