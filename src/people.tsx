@@ -3,9 +3,12 @@ import { X, LocateFixed, Footprints, Users, Check } from "lucide-react";
 import { type Options, type Peer, dot, states } from "./game";
 import { avatar } from "./art";
 import { locationAt, rooms } from "./map";
-type Profile = Pick<Peer, "name" | "tone">;
+type Profile = Pick<Peer, "name" | "tone" | "look">;
 function Face({ person }: { person: Profile }) {
-  const src = useMemo(() => avatar(person.tone).toDataURL(), [person.tone]);
+  const src = useMemo(
+    () => avatar(person.tone, 0, 0, false, person.look).toDataURL(),
+    [person.tone, person.look],
+  );
   return <img src={src} alt="" />;
 }
 export function People({

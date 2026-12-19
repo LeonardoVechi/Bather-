@@ -16,20 +16,29 @@ test("perfis espelhados e costas sem rosto em todas as poses", () => {
         };
       },
     };
-    for (const phase of [0, 1, 2, 3]) {
-      const draw = (dir) =>
-        avatar("#36d9ba", dir, phase % 3, phase === 3).pixels;
-      assert.deepEqual(
-        draw(1).map((row) => row.reverse()),
-        draw(2),
-      );
-      const top = phase === 3 ? 9 : phase === 1 ? 6 : 7;
-      const back = draw(3)
-        .slice(top, top + 13)
-        .flat();
-      assert(!back.includes("#ffbf8c") && !back.includes("#df7b60"));
-      assert(draw(1)[top + 8].includes("#ffbf8c"));
-    }
+    for (const look of [
+      "000000",
+      "121211",
+      "232122",
+      "353010",
+      "441102",
+      "552221",
+    ])
+      for (const phase of [0, 1, 2, 3]) {
+        const draw = (dir) =>
+          avatar("#36d9ba", dir, phase % 3, phase === 3, look).pixels;
+        assert.deepEqual(
+          draw(1).map((row) => row.reverse()),
+          draw(2),
+        );
+        const top = phase === 3 ? 9 : phase === 1 ? 6 : 7;
+        const back = draw(3)
+          .slice(top, top + 13)
+          .flat();
+        assert(!back.includes("#ffbf8c") && !back.includes("#df7b60"));
+        if (look === "000000") assert(draw(1)[top + 8].includes("#ffbf8c"));
+        assert(!back.includes("#82d8ed"));
+      }
   } finally {
     if (previous === undefined) delete globalThis.document;
     else globalThis.document = previous;

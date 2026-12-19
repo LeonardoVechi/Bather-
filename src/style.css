@@ -225,10 +225,11 @@ footer {
   color: white;
   padding: 6px;
 }
-img {
+.profile img,
+.people img {
   width: 40px;
   height: 40px;
-  object-fit: cover;
+  object-fit: contain;
   image-rendering: pixelated;
   background: #335054;
   border-radius: 12px;
@@ -754,4 +755,68 @@ header button b {
 }
 .chat-log .own small {
   color: var(--mint);
+}
+
+.wardrobe {
+  display: grid;
+  gap: 14px;
+  font-size: 13px;
+  color: #d9e2f3;
+}
+.fitting {
+  display: flex;
+  align-items: end;
+  justify-content: space-evenly;
+  background: radial-gradient(ellipse at bottom, #254752, #101726);
+  border: 1px solid #354258;
+  border-radius: 14px;
+  padding: 4px 0 10px;
+}
+.fitting img {
+  width: 21%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+  max-width: 72px;
+  image-rendering: pixelated;
+}
+.wardrobe input,
+.cuts select {
+  margin: 6px 0 0;
+  padding: 10px;
+  background: #101826;
+  color: white;
+  border: 1px solid #41516c;
+  border-radius: 8px;
+  font: inherit;
+  width: 100%;
+}
+.palette,
+.palette div {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+}
+.palette div {
+  width: 74%;
+}
+.palette button {
+  width: clamp(25px, 8vw, 31px);
+  height: clamp(25px, 8vw, 31px);
+  border-radius: 50%;
+  padding: 0;
+  border: 1px solid #ffffff40;
+  color: white;
+}
+.palette button[aria-pressed="true"] {
+  outline: 2px solid var(--mint);
+  outline-offset: 2px;
+}
+.palette svg {
+  filter: drop-shadow(0 1px 2px #000);
+  stroke-width: 3;
+}
+.cuts {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
 }

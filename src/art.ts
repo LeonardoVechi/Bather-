@@ -342,17 +342,28 @@ const shoes = [
     "...kkkkk........",
   ],
 ];
-export function avatar(tone: string, dir = 0, step = 0, sit = false) {
+import { skins, dyes, defaultLook, validLook } from "./look.ts";
+export function avatar(
+  tone: string,
+  dir = 0,
+  step = 0,
+  sit = false,
+  look = defaultLook,
+) {
+  const [skin, dye, hair, outfit, glasses, hat] = [
+    ...(validLook(look) ? look : defaultLook),
+  ].map(Number);
   const canvas = document.createElement("canvas");
   canvas.width = 24;
   canvas.height = 32;
   const ctx = canvas.getContext("2d")!;
   const colors: Record<string, string> = {
     k: "#211d34",
-    h: "#563348",
-    l: "#92545b",
-    s: "#ffbf8c",
-    p: "#de805f",
+    h: dyes[dye][0],
+    l: dyes[dye][1],
+    s: skins[skin][0],
+    p: skins[skin][1],
+    g: "#82d8ed",
     t: tone,
     w: "#fff5e4",
     d: "#455074",
@@ -370,15 +381,14 @@ export function avatar(tone: string, dir = 0, step = 0, sit = false) {
   const phase = sit ? 0 : step;
   const top = sit ? 9 : phase === 1 ? 6 : 7;
   paint((side ? stride : shoes)[phase], 4, 26);
-  paint(
-    side
-      ? sideCoat
-      : dir === 3
-        ? jacket.map((row) => row.replaceAll("w", "t"))
-        : jacket,
-    4,
-    top + 13,
-  );
+  const shirt = (side ? sideCoat : jacket).map((row, i) => {
+    if (outfit === 0) return dir === 3 ? row.replaceAll("w", "t") : row;
+    const plain = row.replaceAll("w", "t");
+    return outfit === 2 && (i === 1 || i === 3)
+      ? plain.replaceAll("t", "w")
+      : plain;
+  });
+  paint(shirt, 4, top + 13);
   if (phase === 1) paint([".....kddddk....."], 4, 25);
   if (side) {
     const arm = [
@@ -389,6 +399,124 @@ export function avatar(tone: string, dir = 0, step = 0, sit = false) {
     paint(arm[phase], phase === 1 ? 7 : 10, top + 14);
   }
   paint(side ? profile : dir === 3 ? back : front, 4, top);
+  if (hair === 1) {
+    paint(
+      [
+        "...kkk..kkk..kkk...",
+        "..kllhkkllhkkhhhk..",
+        ".klhhhhhhhhhhhhhhk.",
+        ".khhlhhhhhlhhhhhhk.",
+        ".khhhhhhhhhhhhhhhk.",
+        "..khhkhhhhkhhhkhk..",
+      ],
+      2,
+      top - 2,
+    );
+  } else if (hair === 2) {
+    const lock = [
+      "khhk",
+      "klhk",
+      "klhk",
+      "khhk",
+      "khhk",
+      "khhk",
+      "khhk",
+      ".khk",
+      ".kk.",
+    ];
+    paint(lock, 4, top + 7);
+    if (!side)
+      paint(
+        lock.map((r) => [...r].reverse().join("")),
+        16,
+        top + 7,
+      );
+    if (dir === 3)
+      paint(
+        [
+          "khhhhhhhhhhhhk",
+          "khhhlhhhhhlhhk",
+          "khhhlhhhhhlhhk",
+          "khhhhhhhhhhhhk",
+          ".kkhhkkhhkkhk.",
+          "...kk..kk..k..",
+        ],
+        5,
+        top + 10,
+      );
+  } else if (hair === 3 && (!hat || side || dir === 3)) {
+    paint(
+      ["..kkkk..", ".klhhhk.", "klhhhhhk", "khhhhhhk", ".khhhhk.", "..kttk.."],
+      side ? 1 : 8,
+      side ? top : hat ? top + 5 : top - 5,
+    );
+  }
+  if (glasses && dir !== 3) {
+    const frames = side
+      ? [
+          ".....kkkkkkkkkk",
+          ".........kg..k.",
+          ".........k...k.",
+          "..........kkk..",
+        ]
+      : [
+          "..kkkkkkkkkkkk..",
+          "...kg..kkg..k...",
+          "...k...kk...k...",
+          "....kkk..kkk....",
+        ];
+    paint(
+      glasses === 2
+        ? frames.map((r, i) =>
+            i === 1
+              ? r.replaceAll("g..", "gdd")
+              : i === 2
+                ? r.replaceAll("k...k", "kdddk")
+                : r,
+          )
+        : frames,
+      4,
+      top + 7,
+    );
+  }
+  if (hat === 1) {
+    paint(
+      [
+        ".....kkkkkk.....",
+        "...kkttttttkk...",
+        "..ktttwttttttk..",
+        ".kttttwtttttttk.",
+        ".kttttwtttttttk.",
+        ".kkkkkkkkkkkkkk.",
+      ],
+      4,
+      top - 2,
+    );
+    if (side) paint(["kkkkkkkkkkk", "ktttttttttk", ".kkkkkkkkkk"], 12, top + 2);
+    else if (dir === 0)
+      paint(
+        [".kkkkkkkkkkkkkk.", "kttttttttttttttk", ".kkkkkkkkkkkkkk."],
+        4,
+        top + 2,
+      );
+    else paint(["kddddk", "kkkkkk"], 9, top + 2);
+  } else if (hat === 2) {
+    paint(
+      [
+        ".......kkkk.......",
+        "......kwwwwk......",
+        ".....kkwwwwkk.....",
+        "...kkttkkkkttkk...",
+        "..kttttttttttttk..",
+        ".kttwtttttttttttk.",
+        ".kttwtttttttttttk.",
+        "kkkkkkkkkkkkkkkkkk",
+        "kwtwtwtwtwtwtwtwtk",
+        "kkkkkkkkkkkkkkkkkk",
+      ],
+      3,
+      top - 5,
+    );
+  }
   return canvas;
 }
-

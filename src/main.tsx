@@ -1,4 +1,6 @@
-﻿import { Chat } from "./chat";
+﻿import { Wardrobe } from "./wardrobe";
+import { defaultLook, validLook } from "./look";
+import { Chat } from "./chat";
 import { MessageCircle } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -13,7 +15,6 @@ import {
   Minimize,
   X,
   ChevronDown,
-  Check,
   Navigation,
   Tag,
   UserRound,
@@ -49,7 +50,9 @@ function App({ member }: { member: Member | null }) {
   const [online, setOnline] = useState("Conectando…");
   const [players, setPlayers] = useState<Peer[]>([]),
     [self, setSelf] = useState(""),
-    [offline, setOffline] = useState<Pick<Peer, "name" | "tone">[]>([]);
+    [offline, setOffline] = useState<Pick<Peer, "name" | "tone" | "look">[]>(
+      [],
+    );
   const [people, setPeople] = useState(false),
     [selected, setSelected] = useState(""),
     [notice, setNotice] = useState("");
@@ -72,6 +75,12 @@ function App({ member }: { member: Member | null }) {
     [tone, setTone] = useState(
       member?.tone || localStorage.batherColor || colors[0],
     );
+  const [look, setLook] = useState(
+    member?.look ??
+      (validLook(localStorage.batherLook)
+        ? localStorage.batherLook
+        : defaultLook),
+  );
   const [room, setRoom] = useState(3),
     [sit, setSit] = useState(false),
     [panel, setPanel] = useState(""),
@@ -107,6 +116,7 @@ function App({ member }: { member: Member | null }) {
       timer.current = window.setTimeout(() => setNotice(""), 3200);
     },
     tone,
+    look,
     labels,
     paused: false,
     zoom: 1,
@@ -129,13 +139,14 @@ function App({ member }: { member: Member | null }) {
   useEffect(() => {
     Object.assign(settings.current, {
       tone,
+      look,
       labels,
       paused: !!panel,
       zoom: zoom / 100,
     });
     if (panel) dialog.current?.showModal();
     else dialog.current?.close();
-  }, [panel, tone, zoom, labels]);
+  }, [panel, look, tone, zoom, labels]);
   useEffect(() => {
     function change() {
       setFull(!!document.fullscreenElement);
@@ -153,7 +164,7 @@ function App({ member }: { member: Member | null }) {
   useEffect(() => {
     if (!zone || zone.owner !== self) setRequests([]);
   }, [room, zone?.owner, self]);
-  const portrait = avatar(tone).toDataURL();
+  const portrait = avatar(tone, 0, 0, false, look).toDataURL();
   return (
     <>
       <header>
@@ -471,7 +482,7 @@ function App({ member }: { member: Member | null }) {
                 </>
               )}
               <p>
-                Bather 0.4.2 ·{" "}
+                Bather 0.4.3 ·{" "}
                 {member
                   ? member.admin
                     ? "Administrador"
@@ -484,49 +495,25 @@ function App({ member }: { member: Member | null }) {
           {panel === "Acesso em rede" && <Network />}
           {error && <p role="alert">{error}</p>}
           {panel === "Meu personagem" && (
-            <form
-              onSubmit={async (e) => {
-                e.preventDefault();
-                const n =
-                  String(new FormData(e.currentTarget).get("nome")).trim() ||
-                  "Você";
+            <Wardrobe
+              name={name}
+              tone={tone}
+              look={look}
+              colors={colors}
+              save={async (n, tone, look) => {
                 if (member) {
-                  try {
-                    await api("profile", { name: n, tone });
-                    setError("");
-                  } catch {
-                    setError("Falha ao salvar. Verifique a conexão.");
-                    return;
-                  }
-                } else localStorage.batherName = n;
+                  await api("profile", { name: n, tone, look });
+                } else {
+                  localStorage.batherName = n;
+                  localStorage.batherColor = tone;
+                  localStorage.batherLook = look;
+                }
                 setName(n);
+                setTone(tone);
+                setLook(look);
                 setPanel("");
               }}
-            >
-              <img className="big" src={portrait} />
-              <label>
-                Nome de exibição
-                <input name="nome" maxLength={16} defaultValue={name} />
-              </label>
-              Cor da roupa
-              <div className="colors">
-                {colors.map((s, i) => (
-                  <button
-                    type="button"
-                    key={s}
-                    aria-label={"Cor " + (i + 1)}
-                    style={{ background: s }}
-                    onClick={() => {
-                      setTone(s);
-                      if (!member) localStorage.batherColor = s;
-                    }}
-                  >
-                    {tone === s && <Check />}
-                  </button>
-                ))}
-              </div>
-              <button className="save">Concluir</button>
-            </form>
+            />
           )}
         </article>
       </dialog>

@@ -5,6 +5,7 @@ export type Member = {
   email: string;
   admin: boolean;
   tone: string;
+  look: string;
 };
 export async function api(route: string, body?: object) {
   const r = await fetch(

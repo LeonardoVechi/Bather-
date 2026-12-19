@@ -10,6 +10,7 @@ export type Peer = Point & {
   state: string;
   uid: string;
   name: string;
+  look: string;
   tone: string;
   dir: number;
   sit: boolean;
@@ -19,12 +20,13 @@ export type Options = {
   meeting?: (data: import("./meetings").MeetingEvent) => void;
   voice?: (message: import("./voice").VoiceMessage) => void;
   roster?: (players: Peer[], self: string) => void;
-  offline?: (people: Pick<Peer, "name" | "tone">[]) => void;
+  offline?: (people: Pick<Peer, "name" | "tone" | "look">[]) => void;
   select?: (uid: string) => void;
   message?: (msg: string) => void;
   emit?: (msg: object) => void;
   action?: { uid: string; walk: boolean };
   zoom: number;
+  look: string;
   tone: string;
   paused: boolean;
   go: number | null;
@@ -299,14 +301,14 @@ export function start(
           16,
           16,
         );
-      if (skin !== opt.tone) {
-        skin = opt.tone;
+      if (skin !== opt.tone + opt.look) {
+        skin = opt.tone + opt.look;
         for (let i = 0; i < 4; i++)
           for (let j = 0; j < 4; j++)
             if (!this.textures.exists(skin + i + j))
               this.textures.addCanvas(
                 skin + i + j,
-                avatar(skin, i, j % 3, j === 3),
+                avatar(opt.tone, i, j % 3, j === 3, opt.look),
               );
       }
       const frame = skin + dir + (sit ? 3 : step);
@@ -355,11 +357,11 @@ export function start(
           : distance > 1
             ? 1 + (Math.floor(time / 125) % 2)
             : 0;
-        const texture = p.tone + p.dir + gait;
+        const texture = p.tone + p.look + p.dir + gait;
         if (!this.textures.exists(texture))
           this.textures.addCanvas(
             texture,
-            avatar(p.tone, p.dir, gait % 3, p.sit),
+            avatar(p.tone, p.dir, gait % 3, p.sit, p.look),
           );
         const overlap = Math.abs(ax - x) < 15 && Math.abs(ay - y - 7) < 20;
         a.image

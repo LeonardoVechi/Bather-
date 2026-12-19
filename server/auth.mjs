@@ -1,4 +1,5 @@
-﻿import { PGlite } from "@electric-sql/pglite";
+﻿import { validLook } from "../src/look.ts";
+import { PGlite } from "@electric-sql/pglite";
 import { argon2, randomBytes, createHash, timingSafeEqual } from "node:crypto";
 import { promisify } from "node:util";
 import { trusted } from "./origin.mjs";
@@ -21,6 +22,7 @@ export async function openAuth(folder) {
   await db.exec(`CREATE TABLE IF NOT EXISTS members(
  email text PRIMARY KEY, name text NOT NULL, tone text DEFAULT '#36d9ba', admin boolean NOT NULL DEFAULT false,
  salt text NOT NULL, digest text NOT NULL);
+ ALTER TABLE members ADD COLUMN IF NOT EXISTS look text NOT NULL DEFAULT '000000';
  ALTER TABLE members ADD COLUMN IF NOT EXISTS chatid uuid UNIQUE DEFAULT gen_random_uuid();
  CREATE TABLE IF NOT EXISTS messages(id serial PRIMARY KEY, channel text NOT NULL, author uuid NOT NULL, name text NOT NULL, body text NOT NULL, sent timestamptz DEFAULT now());
  CREATE INDEX IF NOT EXISTS message_history ON messages(channel,id);
@@ -48,7 +50,7 @@ export async function openAuth(folder) {
         )?.[1] || "",
       );
       const user = await one(
-        "SELECT m.email,name,tone,admin FROM members m JOIN sessions s USING(email) WHERE s.key=$1 AND expires>now()",
+        "SELECT m.email,name,tone,look,admin FROM members m JOIN sessions s USING(email) WHERE s.key=$1 AND expires>now()",
         [key],
       );
       if (req.method === "GET" && url === "/api/me")
@@ -164,13 +166,18 @@ export async function openAuth(folder) {
         );
         return send({ code: invite });
       } else if (url === "/api/profile") {
-        if (!name || name.length > 16 || !/^#[0-9a-f]{6}$/i.test(tone))
+        const look = data.look === undefined ? user.look : data.look;
+        if (
+          !validLook(look) ||
+          !name ||
+          name.length > 16 ||
+          !/^#[0-9a-f]{6}$/i.test(tone)
+        )
           fail("Verifique o nome e a cor.");
-        await db.query("UPDATE members SET name=$1,tone=$2 WHERE email=$3", [
-          name,
-          tone,
-          user.email,
-        ]);
+        await db.query(
+          "UPDATE members SET name=$1,tone=$2,look=$4 WHERE email=$3",
+          [name, tone, user.email, look],
+        );
       } else fail("Rota inválida", 404);
       send({ ok: true });
     } catch (error) {
@@ -182,11 +189,14 @@ export async function openAuth(folder) {
   }
   const session = (cookie) =>
     one(
-      "SELECT m.email,chatid,name,tone,admin FROM members m JOIN sessions s USING(email) WHERE s.key=$1 AND expires>now()",
+      "SELECT m.email,chatid,name,tone,look,admin FROM members m JOIN sessions s USING(email) WHERE s.key=$1 AND expires>now()",
       [hash(cookie?.match(/(?:^|; *)bather=([a-f0-9]{64})(?:;|$)/)?.[1] || "")],
     );
   const directory = async () =>
-    (await db.query("SELECT email,chatid,name,tone FROM members ORDER BY name"))
-      .rows;
+    (
+      await db.query(
+        "SELECT email,chatid,name,tone,look FROM members ORDER BY name",
+      )
+    ).rows;
   return { db, handle, session, directory, bootstrap, close: () => db.close() };
 }

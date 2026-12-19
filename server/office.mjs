@@ -35,7 +35,7 @@ export function attachOffice(server, session, directory, db) {
     const people = await directory();
     const offline = people
       .filter((m) => !online.has(m.email))
-      .map(({ name, tone }) => ({ name, tone }));
+      .map(({ name, tone, look }) => ({ name, tone, look }));
     for (const s of online.values()) chat.contacts(s, people);
     const msg = JSON.stringify({ offline });
     for (const s of online.values()) if (s.readyState === 1) s.send(msg);
@@ -59,6 +59,7 @@ export function attachOffice(server, session, directory, db) {
       uid: randomUUID(),
       name: user.name,
       tone: user.tone,
+      look: user.look,
       x: 24,
       y: 16,
       dir: 0,
@@ -116,9 +117,14 @@ export function attachOffice(server, session, directory, db) {
     ws.refresh = async () => {
       const current = await session(cookie);
       if (!current) return ws.close(4003, "expired");
-      if (current.name !== p.name || current.tone !== p.tone) {
+      if (
+        current.name !== p.name ||
+        current.tone !== p.tone ||
+        current.look !== p.look
+      ) {
         p.name = current.name;
         p.tone = current.tone;
+        p.look = current.look;
         dirty = true;
       }
     };

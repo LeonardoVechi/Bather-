@@ -45,10 +45,15 @@ test("contas, permissões e sessões", async (t) => {
   await call("register", user, 400);
   await call("invite", admin, 403);
   await call("profile", { name: "Bea", tone: "#123456" });
+  const profile = { name: "Bea", tone: "#123456", look: "553222" };
+  await call("profile", { ...profile, look: "999999" }, 400);
+  await call("profile", profile);
+  assert.equal((await auth.session(cookie)).look, profile.look);
   const second = cookie;
   await call("login", { ...user, password: "wrong-password" }, 401);
   await call("login", user);
   assert.equal((await call("me")).user.name, "Bea");
+  assert.equal((await call("me")).user.look, profile.look);
   await call("logout-all", {});
   for (cookie of [first, second])
     assert.equal((await call("me")).user, undefined);

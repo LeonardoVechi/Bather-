@@ -80,3 +80,7 @@ Clique no balão de conversa no cabeçalho. Escolha Geral, um colaborador ou a s
 
 O chat da sala inclui todos os ocupantes, mesmo sem áudio. Quem entrar depois também verá o histórico da reunião em andamento. Ao sair o último participante, as mensagens da sala são descartadas.
 
+# Bather 0.4.3 • personalização
+
+Abra Meu personagem pelo retrato no rodapé. Escolha pele, cabelo, roupa, penteado, vestuário, óculos e chapéu. Confira as quatro direções e clique em Salvar. Fechar sem salvar descarta as alterações. O perfil acompanha a conta ou fica no navegador em modo local.
+
