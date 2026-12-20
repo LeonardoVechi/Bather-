@@ -2,3 +2,19 @@ node_modules/
 dist/
 .env*
 *.log
+
+# Relatórios, capturas e exportações locais
+/.local-archive/
+/output/
+/Bather.md
+/Bather.pdf
+/Custos-Bather.html
+/Custos-Bather.pdf
+
+# Dados locais e credenciais
+*.bkp
+*.key
+*.pem
+*.pfx
+*.p12
+*.crt
