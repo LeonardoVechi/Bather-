@@ -4,7 +4,7 @@
 
 Para conversar, aproxime-se de alguém e envie um convite. Para reunir a equipe, escolha uma sala e compartilhe sua tela. Cada equipe pode organizar o espaço, escolher os móveis e dar nomes aos ambientes.
 
-**Versão 0.6.3** · Em desenvolvimento · [Instalação](#instalação) · [Testes](#testes) · [Documentação](#documentação)
+**Versão 0.8.0** · Em desenvolvimento · [Instalação](#instalação) · [Produção local e Docker](PRODUCAO.md) · [Testes](#testes) · [Documentação](#documentação)
 
 ## Funcionalidades
 
@@ -27,6 +27,19 @@ npm run dev
 ```
 
 Abra [http://127.0.0.1:5186](http://127.0.0.1:5186) e mantenha o terminal aberto. Use `Ctrl + C` para encerrar o servidor. Se a porta estiver ocupada, confira se outra instância do Bather já está em execução.
+
+### Produção local
+
+Para testar a versão compilada no mesmo computador, abra outro terminal na pasta do projeto e execute os comandos abaixo.
+
+```bash
+npm run build
+npm start
+```
+
+Abra [http://127.0.0.1:3000](http://127.0.0.1:3000). A verificação de saúde está em [/health](http://127.0.0.1:3000/health). O servidor Node.js funciona sem o Vite em execução. Recompile e reinicie após mudanças no aplicativo.
+
+**Desenvolvimento e produção local usam bancos e sessões separados.** Crie o primeiro administrador de produção com o código desse terminal. Seus dados de desenvolvimento continuam disponíveis na porta 5186. Consulte [Produção local e Docker](PRODUCAO.md) para configurar portas, volumes e restauração.
 
 ### Primeiro acesso
 
@@ -88,12 +101,13 @@ Toque no piso para caminhar, na cadeira para sentar e em **Levantar** para sair 
 | Modo | Como acessar | Recursos |
 | --- | --- | --- |
 | Demonstração offline | Execute `npm run build` e abra `dist/index.html` diretamente | Exploração individual do mapa, sem contas ou multiplayer |
-| Servidor local | Execute `npm run dev` e abra o endereço local | Contas, dados persistentes e múltiplas sessões |
+| Desenvolvimento | `npm run dev` · porta 5186 | Vite com atualização durante a edição |
+| Produção local | `npm run build` e `npm start` · porta 3000 | Aplicação compilada, contas e dados próprios |
 | Wi-Fi local | Ative **Acesso em rede** no servidor | Escritório compartilhado por HTTPS na rede local |
 
 ### Acesso por outros computadores
 
-No computador anfitrião, execute `npm run build` antes de iniciar `npm run dev`. Repita a compilação após alterar o aplicativo para atualizar a versão servida pela rede. No Windows, a geração do certificado usa o OpenSSL incluído no Git para Windows.
+No computador anfitrião, execute `npm run build` antes de iniciar `npm run dev` ou `npm start`. Repita a compilação após alterar o aplicativo para atualizar a versão servida pela rede. No Windows, a geração do certificado usa o OpenSSL incluído no Git para Windows.
 
 Entre como administrador em `127.0.0.1`, abra **Configurações → Acesso em rede** e ative o compartilhamento. Envie aos colaboradores o endereço HTTPS exibido pelo Bather. O serviço usa a porta `8443` e restringe conexões à sub-rede Wi-Fi detectada.
 
@@ -108,13 +122,14 @@ Entre como administrador em `127.0.0.1`, abra **Configurações → Acesso em re
 | Presença e sincronização | Node.js, WebSocket | [server/office.mjs](server/office.mjs) |
 | Contas e persistência | PGlite, Argon2id | [server/auth.mjs](server/auth.mjs) |
 | Áudio e vídeo | WebRTC, LiveKit opcional | [src/voice.tsx](src/voice.tsx), [server/voice.mjs](server/voice.mjs) |
-| Compilação e servidor local | Vite | [vite.config.js](vite.config.js) |
+| Compilação e desenvolvimento | Vite | [vite.config.js](vite.config.js) |
+| Servidor de produção | Node.js HTTP e WebSocket | [server/production.mjs](server/production.mjs) |
 
 Por padrão, as chamadas usam WebRTC direto entre os participantes. Para usar um servidor LiveKit existente, defina `LIVEKIT_URL`, `LIVEKIT_API_KEY` e `LIVEKIT_API_SECRET` no ambiente do processo servidor antes de iniciá-lo. Mantenha as credenciais fora do repositório.
 
 ## Dados e recuperação
 
-No Windows, os dados ficam em `%LOCALAPPDATA%\Bather`. A pasta `pg` contém o banco ativo e `backups` contém as cópias. O servidor gera uma cópia diária enquanto estiver ligado. O administrador local também pode criar, verificar e exportar cópias em **Configurações → Backups**.
+No Windows, os dados de desenvolvimento ficam em `%LOCALAPPDATA%\Bather` e os de produção local em `%LOCALAPPDATA%\Bather\production` por padrão. Em cada ambiente, `pg` contém o banco ativo e `backups` contém as cópias. O servidor gera uma cópia diária enquanto estiver ligado. O administrador local também pode criar, verificar e exportar cópias em **Configurações → Backups**.
 
 > **Guarde a chave `backup.key` separadamente das cópias exportadas.** Sem a chave correspondente, não será possível restaurar os dados. Não publique chaves, bancos, backups ou códigos de acesso no GitHub.
 
@@ -126,6 +141,7 @@ O comando `npm run restore -- "caminho/arquivo.bkp"` cria um banco em uma nova p
 | --- | --- |
 | `npm test` | Contas, permissões, salas, chat, chamadas, mapa e recuperação |
 | `npm run build` | Tipos TypeScript e geração de `dist/index.html` |
+| `npm run test:prod` | Servidor compilado, sessão, WebSocket e persistência após reiniciar. Execute após a compilação |
 | `npm run test:lan` | HTTPS e WebSocket seguro na rede local. Execute após a compilação |
 | `npm run test:load` | Presença, chat, movimentação, lotação e reconexão com clientes simulados |
 
@@ -133,6 +149,7 @@ O teste de carga local chegou a **30 conexões WebSocket simultâneas**. Ele nã
 
 ## Documentação
 
+- [Produção local, variáveis de ambiente e Docker](PRODUCAO.md)
 - [Arquitetura e decisões técnicas](ARCHITECTURE.md)
 - [Administração, permissões e recuperação de dados](FASE1.md)
 - [Desempenho, resultados dos testes e roteiro do piloto](FASE2.md)

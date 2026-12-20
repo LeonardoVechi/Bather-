@@ -18,7 +18,11 @@ const derive = (message, salt) =>
 const fail = (message, status = 400) => {
   throw Object.assign(new Error(message), { status });
 };
-export async function openAuth(folder) {
+export async function openAuth(folder, cookieName = "bather") {
+  const pattern = new RegExp(
+    "(?:^|; *)" + cookieName + "=([a-f0-9]{64})(?:;|$)",
+  );
+  const sessionKey = (cookie) => hash(cookie?.match(pattern)?.[1] || "");
   const db = new PGlite(folder);
   await db.exec(`CREATE TABLE IF NOT EXISTS members(
  email text PRIMARY KEY, name text NOT NULL, tone text DEFAULT '#36d9ba', admin boolean NOT NULL DEFAULT false,
@@ -58,13 +62,14 @@ export async function openAuth(folder) {
       if (!trusted(req, post)) fail("Origem inválida", 403);
       if (post && req.headers["content-type"] !== "application/json")
         fail("Requisição inválida", 403);
-      const key = hash(
-        req.headers.cookie?.match(
-          /(?:^|; *)bather=([a-f0-9]{64})(?:;|$)/,
-        )?.[1] || "",
-      );
-      if (req.method === "GET" && url === "/api/me")
-        return send({ user: await one(sessionSQL, [key]), setup: !!bootstrap });
+      const key = sessionKey(req.headers.cookie);
+      const secure =
+        req.socket.encrypted || req.publicOrigin?.protocol === "https:";
+      if (req.method === "GET" && url === "/api/me") {
+        const user = await one(sessionSQL, [key]);
+        if (user) user.localAdmin = !!req.localAdmin && !secure && user.admin;
+        return send({ user, setup: !!bootstrap });
+      }
       if (!post) fail("Rota inválida", 404);
       let raw = "";
       req.setEncoding("utf8");
@@ -235,10 +240,11 @@ export async function openAuth(folder) {
         });
         res.setHeader(
           "Set-Cookie",
-          "bather=" +
+          cookieName +
+            "=" +
             session +
             "; Path=/api; HttpOnly; SameSite=Strict; Max-Age=28800" +
-            (req.socket.encrypted ? "; Secure" : ""),
+            (secure ? "; Secure" : ""),
         );
         return send({ ok: true });
       }
@@ -257,7 +263,7 @@ export async function openAuth(folder) {
           }),
         );
       if (url === "/api/backup") {
-        if (!user.admin || req.socket.encrypted || !services.backups)
+        if (!user.admin || secure || !services.backups)
           fail("Use a conta administrativa no servidor local.", 403);
         let result;
         try {
@@ -303,8 +309,9 @@ export async function openAuth(folder) {
         );
         res.setHeader(
           "Set-Cookie",
-          "bather=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0" +
-            (req.socket.encrypted ? "; Secure" : ""),
+          cookieName +
+            "=; Path=/api; HttpOnly; SameSite=Strict; Max-Age=0" +
+            (secure ? "; Secure" : ""),
         );
       } else if (url === "/api/invite") {
         if (!user.admin) fail("Somente administradores podem convidar.", 403);
@@ -342,10 +349,7 @@ export async function openAuth(folder) {
       });
     }
   }
-  const session = (cookie) =>
-    one(sessionSQL, [
-      hash(cookie?.match(/(?:^|; *)bather=([a-f0-9]{64})(?:;|$)/)?.[1] || ""),
-    ]);
+  const session = (cookie) => one(sessionSQL, [sessionKey(cookie)]);
   const directory = async () =>
     (
       await db.query(

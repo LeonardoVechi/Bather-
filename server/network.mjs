@@ -190,7 +190,7 @@ export function network(auth, share, folder, getIP = wifi, port = 8443) {
       send(500, {
         error:
           e.code === "EADDRINUSE"
-            ? "Porta 8443 ocupada."
+            ? "Porta " + port + " ocupada."
             : e.code === "ENOENT"
               ? "Execute npm run build e verifique o OpenSSL do Git."
               : "Não foi possível iniciar o HTTPS. Verifique o Wi-Fi e o certificado.",

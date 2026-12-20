@@ -628,7 +628,7 @@ function App({ member }: { member: Member | null }) {
                       <ArrowRight />
                     </button>
                   )}
-                  {member.admin && location.hostname === "127.0.0.1" && (
+                  {member.localAdmin && (
                     <button
                       className="row backup-entry"
                       onClick={() => setPanel("Backups")}
@@ -640,7 +640,7 @@ function App({ member }: { member: Member | null }) {
                   )}
                 </>
               )}
-              {member?.admin && location.hostname === "127.0.0.1" && (
+              {member?.localAdmin && (
                 <button
                   className="row"
                   onClick={() => setPanel("Acesso em rede")}
@@ -680,7 +680,7 @@ function App({ member }: { member: Member | null }) {
                 </>
               )}
               <p>
-                Bather 0.6.3 ·{" "}
+                Bather 0.8.0 ·{" "}
                 {member
                   ? member.admin
                     ? "Administrador"

@@ -1,9 +1,12 @@
 {
   "name": "bather",
-  "version": "0.6.3",
+  "version": "0.8.0",
   "private": true,
   "type": "module",
   "scripts": {
+    "test:prod": "node --test server/production.test.mjs",
+    "start": "node --env-file-if-exists=.env.production server/start.mjs",
+    "restore:prod": "node --env-file-if-exists=.env.production server/restore.mjs --production",
     "test:load": "node server/load.mjs",
     "restore": "node server/restore.mjs",
     "dev": "vite --configLoader native --host 127.0.0.1",

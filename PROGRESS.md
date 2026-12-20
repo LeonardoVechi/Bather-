@@ -144,3 +144,9 @@ Implementado. Controles de toque, botão Levantar, ajustes de área útil, formu
 
 Compilação e 25 testes aprovados. Duas sessões do Edge com servidor local e banco temporário validaram envio e download de TXT, resposta, agenda após recarregar, exportação, cancelamento e persistência do modo Não perturbe. Verificações de largura com toque emulado entre 320 e 1366 pixels. No Step 23, ainda aberto, validar os aparelhos físicos, o som, a entrega dos alertas do sistema e o uso prolongado.
 
+# Step 32 · Servidor de produção local
+
+Versão 0.8.0. O comando `npm start` serve o pacote compilado, a API e o WebSocket sem precisar do Vite em execução. A produção local usa porta 3000, sessão e dados separados do desenvolvimento na porta 5186. O [guia de produção](PRODUCAO.md) cobre Docker, variáveis de ambiente, backup, restauração e o endpoint `/health`.
+
+Validação local com 25 testes gerais, dois de rede e dois de produção. Duas instâncias simultâneas com o mesmo e-mail mantiveram perfis independentes. Em Docker, o serviço respondeu ao teste de saúde e preservou a sessão após reiniciar. O Step 33 será a publicação para testes na nuvem. O piloto do Step 23 permanece em aberto.
+

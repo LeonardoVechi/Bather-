@@ -5,7 +5,12 @@ import { office } from "./art";
 export function Brand() {
   return (
     <div className="logo">
-      <svg aria-hidden="true" viewBox="0 0 32 32" width="34" fill="currentColor">
+      <svg
+        aria-hidden="true"
+        viewBox="0 0 32 32"
+        width="34"
+        fill="currentColor"
+      >
         <path
           fillRule="evenodd"
           d="M3 2h19v3h4v4h2v5h-4v4h4v8h-4v4H3zM11 8v5h9V8zm0 11v5h10v-5z"
@@ -24,6 +29,7 @@ export type Member = {
   name: string;
   email: string;
   admin: boolean;
+  localAdmin: boolean;
   role: string;
   general: boolean;
   department: string;
@@ -74,7 +80,7 @@ export function Access({
           // Keep the active office mounted while the socket retries an outage.
           setReady(false);
           setErr(
-            "Servidor indisponível. Inicie npm run dev e recarregue a página.",
+            "Servidor indisponível. Verifique a conexão e recarregue a página.",
           );
         }
       }
