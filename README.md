@@ -1,10 +1,10 @@
 # Bather
 
-**Escritório virtual da MedSafe em pixel art, acessível pelo navegador.** Cada pessoa controla um personagem, vê quem está online e pode se aproximar de um colega para conversar ou entrar em uma sala de reunião.
+**Bather é um escritório virtual em pixel art que funciona no navegador.** Personalize seu personagem, explore o mapa e veja quem está por perto.
 
-![Escritório do Bather em modo local com estações de trabalho, salas, café e recepção](docs/escritorio.png)
+Para conversar, aproxime-se de alguém e envie um convite. Para reunir a equipe, escolha uma sala e compartilhe sua tela. Cada equipe pode organizar o espaço, escolher os móveis e dar nomes aos ambientes.
 
-**Versão 0.6.3** · Em validação para piloto interno · [Instalação](#instalação) · [Testes](#testes) · [Documentação](#documentação)
+**Versão 0.6.3** · Em desenvolvimento · [Instalação](#instalação) · [Testes](#testes) · [Documentação](#documentação)
 
 ## Funcionalidades
 
@@ -63,7 +63,7 @@ Abrir a mesma conta em duas abas transfere o controle para a mais recente.
 | --- | --- | --- |
 | Demonstração offline | Execute `npm run build` e abra `dist/index.html` diretamente | Exploração individual do mapa, sem contas ou multiplayer |
 | Servidor local | Execute `npm run dev` e abra o endereço local | Contas, dados persistentes e múltiplas sessões |
-| Wi-Fi da empresa | Ative **Acesso em rede** no servidor | Escritório compartilhado por HTTPS na rede local |
+| Wi-Fi local | Ative **Acesso em rede** no servidor | Escritório compartilhado por HTTPS na rede local |
 
 ### Acesso por outros computadores
 
