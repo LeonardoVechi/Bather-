@@ -53,9 +53,35 @@ Abrir a mesma conta em duas abas transfere o controle para a mais recente.
 | Caminhar até um ponto | Clique no piso |
 | Ir até uma sala | Menu **Ambientes** |
 | Sentar ou levantar | Clique na cadeira ou use `E` sobre ela |
+| Reagir a um colega | Selecione o personagem ou o nome em Pessoas e escolha um dos cinco gestos |
+| Acenar na demonstração offline | `G` |
 | Personalizar o personagem | Clique no retrato no rodapé |
 | Silenciar ou ativar o microfone | `Alt + M` durante a chamada |
 | Conferir FPS e latência | **Configurações → Desempenho e diagnóstico** |
+
+### Disponibilidade
+
+Clique na contagem de pessoas online para abrir **Pessoas**. Escolha **Disponível** para ativar as mudanças automáticas. Quando o áudio estiver pronto, o escritório mostra **Em reunião** em uma chamada de sala e **Ocupado** em uma conversa por proximidade. Silenciar o microfone mantém esse estado. Fora de chamadas, cinco minutos sem atividade mudam o estado para **Ausente** até você voltar a interagir.
+
+Se escolher **Ausente**, **Ocupado** ou **Em reunião** manualmente, essa escolha prevalece até você mudar de estado ou encerrar a sessão atual na página. Você pode combinar a busca por nome com o filtro de disponibilidade para encontrar colegas online.
+
+### Notificações
+
+Em **Configurações → Notificações**, escolha os alertas de mensagens, chamadas e reuniões, regule o volume ou ative **Não perturbe**. As preferências ficam no navegador, por conta. Interaja com a página para liberar o áudio. Os alertas do sistema exigem autorização e suporte do navegador e funcionam com a aba aberta em segundo plano.
+
+### Chat e anexos
+
+Clique em **Responder** para citar uma mensagem ou escolha um emoji junto ao campo de texto. Use **Anexar** para enviar um PNG, JPG, PDF ou TXT de até 32 KB. Prefira nomes simples de até 100 caracteres. O arquivo é baixado sob demanda pelos participantes da conversa. Anexos de sala desaparecem com o histórico ao esvaziar a sala.
+
+### Agenda
+
+Clique no calendário da barra superior e escolha **Agendar reunião**. Informe o título, um contato ou o canal geral, o início em horário local, a duração e a sala. É possível agendar com até um ano de antecedência. A agenda lista até 100 reuniões em andamento ou futuras ao carregar. Os convites ficam no histórico do chat e seguem a política de retenção da empresa. Se o histórico expirar antes da reunião, o convite também será removido.
+
+Com o Bather aberto, o lembrete aparece nos cinco minutos anteriores à reunião. **Ir até a sala** inicia o deslocamento. O convite não reserva lugares nem libera portas. O organizador pode cancelar a reunião. **Adicionar ao calendário** baixa um arquivo iCalendar (.ics). Eventos importados são cópias independentes e precisam ser removidos manualmente se houver cancelamento.
+
+### Celulares e tablets
+
+Toque no piso para caminhar, na cadeira para sentar e em **Levantar** para sair dela. Use os botões de zoom no rodapé. Em telas compactas, o diagnóstico continua disponível em **Configurações → Desempenho e diagnóstico**. A disponibilidade de tela cheia e de alertas do sistema depende do navegador.
 
 ## Modos de uso
 

@@ -1,5 +1,5 @@
 ﻿import React, { useState, useMemo } from "react";
-import { X, LocateFixed, Footprints, Users, Check } from "lucide-react";
+import { X, LocateFixed, Footprints, Users, Check, Search } from "lucide-react";
 import { type Options, type Peer, dot, states } from "./game";
 import { avatar } from "./art";
 import { locationAt, rooms } from "./map";
@@ -12,6 +12,8 @@ function Face({ person }: { person: Profile }) {
   return <img src={src} alt="" />;
 }
 export function People({
+  manualState,
+  chooseState,
   options,
   players,
   offline,
@@ -19,6 +21,8 @@ export function People({
   selected,
   close,
 }: {
+  manualState: string;
+  chooseState: (value: string) => void;
   options: Options;
   players: Peer[];
   offline: Profile[];
@@ -27,6 +31,7 @@ export function People({
   close: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState("");
   const [note, setNote] = useState("");
   React.useEffect(() => {
     if (selected)
@@ -41,8 +46,10 @@ export function People({
       .replace(/[\u0300-\u036f]/g, "");
   const matches = (p: Profile) =>
     normalized(p.name).includes(normalized(query.trim()));
-  const list = players.filter((p) => p.uid !== self && matches(p));
-  const absent = offline.filter(matches);
+  const list = players.filter(
+    (p) => p.uid !== self && matches(p) && (!filter || p.state === filter),
+  );
+  const absent = filter ? [] : offline.filter(matches);
   const me = players.find((p) => p.uid === self);
   const details = (p: Peer) => (
     <>
@@ -79,19 +86,30 @@ export function People({
               {me.name} (você){details(me)}
             </div>
           </div>
-          <div className="states">
+          <div
+            className="states"
+            role="group"
+            aria-label="Minha disponibilidade"
+          >
             {states.map((s) => (
               <button
                 key={s}
-                aria-pressed={me.state === s}
-                onClick={() => options.emit?.({ type: "state", value: s })}
+                aria-pressed={manualState === s}
+                onClick={() => chooseState(s)}
               >
                 <i style={{ background: dot(s) }} />
                 {s}
-                {me.state === s && <Check />}
+                {manualState === s && <Check />}
               </button>
             ))}
           </div>
+          <p className="presence-hint" role="status">
+            {manualState !== "Disponível"
+              ? "Escolha Disponível para voltar às mudanças automáticas."
+              : me.state === "Disponível"
+                ? "O status muda durante chamadas e após 5 minutos sem atividade."
+                : `Status automático · ${me.state}`}
+          </p>
           <form
             onSubmit={(e) => {
               e.preventDefault();
@@ -115,12 +133,27 @@ export function People({
           </form>
         </>
       )}
-      <input
-        type="search"
-        placeholder="Buscar colega"
-        value={query}
-        onChange={(e) => setQuery(e.target.value)}
-      />
+      <label className="people-search">
+        <Search size={17} aria-hidden="true" />
+        <input
+          type="search"
+          aria-label="Buscar colega"
+          placeholder="Buscar colega"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
+      </label>
+      <select
+        aria-label="Filtrar colegas por disponibilidade"
+        className="presence-filter"
+        value={filter}
+        onChange={(e) => setFilter(e.target.value)}
+      >
+        <option value="">Todos os estados</option>
+        {states.map((s) => (
+          <option key={s}>{s}</option>
+        ))}
+      </select>
       <h3>Online · {list.length}</h3>
       {list.map((p) => (
         <div key={p.uid}>
@@ -145,7 +178,7 @@ export function People({
                 <Footprints />
                 Ir até
               </button>
-              <div>
+              <div role="group" aria-label={`Reagir para ${p.name}`}>
                 {["👋", "👏", "👍", "❤️", "🎉"].map((v, i) => (
                   <button
                     key={v}
@@ -154,9 +187,10 @@ export function People({
                         i
                       ]
                     }
-                    onClick={() =>
-                      options.emit?.({ type: "reaction", value: v, to: p.uid })
-                    }
+                    onClick={() => {
+                      options.emit?.({ type: "reaction", value: v, to: p.uid });
+                      close();
+                    }}
                   >
                     {v}
                   </button>
@@ -168,12 +202,14 @@ export function People({
       ))}
       {!list.length && (
         <p>
-          {query
-            ? "Nenhum colega encontrado online."
-            : "Nenhum outro colega online."}
+          {filter
+            ? "Nenhum colega com esse status na busca."
+            : query
+              ? "Nenhum colega encontrado online."
+              : "Nenhum outro colega online."}
         </p>
       )}
-      <h3>Offline · {absent.length}</h3>
+      {absent.length > 0 && <h3>Offline · {absent.length}</h3>}
       {absent.map((p, i) => (
         <div className="person offline" key={i}>
           <Face person={p} />

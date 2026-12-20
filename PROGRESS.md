@@ -98,3 +98,49 @@ Passos 16 a 19 concluídos. Equipe, departamentos, permissões, sessões, recupe
 
 Passos 20 a 22 implementados e parte automatizada do Step 23 executada. Consulte [FASE2.md](FASE2.md) para resultados, comandos e validações pendentes do piloto.
 
+Step 23 em aberto. Foi realizado um teste inicial com celular. Os resultados detalhados e a validação do piloto continuam pendentes.
+
+# Step 24 · Modernização da interface
+
+Concluído. A tela de acesso usa a arte do escritório. A barra superior destaca o painel de pessoas, o chat e as configurações. O rodapé agrupa navegação e zoom. Os menus têm cabeçalho fixo e as configurações separam preferências, administração e sessões conforme as permissões de cada conta.
+
+O painel de pessoas destaca a busca e a disponibilidade. A chamada mostra o número de participantes, o volume em porcentagem e o estado dos controles de mídia.
+
+Validação local com `npm run build` e `npm test` (23 testes aprovados). No Edge, com servidor e mídia simulados, foram verificados os formulários de acesso, o painel de pessoas, a navegação nas configurações e os controles de áudio. As verificações de layout incluíram larguras entre 320 e 1366 pixels. O piloto em equipamentos reais continua no Step 23.
+
+# Step 25 · Evolução gráfica do escritório
+
+Concluído. O mapa ganhou iluminação nas janelas e nos corredores, vista da cidade, entradas identificadas por cor e novos detalhes nos tapetes, cadeiras, estações de trabalho, estantes e mesas de café. O editor e a tela de acesso usam o mesmo desenho. As posições, colisões e dimensões lógicas dos móveis foram preservadas.
+
+Validação local com `npm run build` e `npm test` (23 testes aprovados). No Edge, foram renderizadas duas vezes as 16 combinações de piso e parede do mapa padrão. Cada combinação produziu a mesma imagem nas duas execuções. O Step 23 permanece aberto.
+
+# Step 26 · Animações e interações dos personagens
+
+Concluído. Personagens em repouso piscam e respiram. A postura sentada ganhou pernas dobradas. Selecione um colega no mapa ou em Pessoas para acenar, aplaudir, curtir, enviar um coração ou comemorar. O remetente e o destinatário veem o gesto por 1,8 segundo. Durante a caminhada, o balão aparece sem interromper a passada. Com movimento reduzido, a reação usa uma pose fixa e as animações de repouso ficam desativadas. Na demonstração offline, use `G` para acenar.
+
+Compilação e 23 testes automatizados aprovados. No Edge, com servidor simulado, foram verificados o envio das cinco reações, o recebimento de aplausos com movimento reduzido e a remoção do balão. O aceno offline foi verificado no aplicativo compilado. O teste entre dispositivos reais continua no Step 23.
+
+# Step 27 · Disponibilidade dos colaboradores
+
+Concluído. Com Disponível selecionado, o servidor mostra Em reunião durante o áudio de sala e Ocupado em chamadas por proximidade. Ao sair, volta a considerar o tempo de inatividade. As escolhas manuais têm prioridade. O painel Pessoas indica o estado automático e permite filtrar colegas por disponibilidade. A mensagem de status é reenviada após reconexão na mesma página.
+
+Compilação e 24 testes automatizados aprovados. Duas sessões WebSocket locais verificaram a transição para Ocupado e a preservação do estado manual ao sair da chamada. No Edge, com estados simulados, foram verificados o filtro, a indicação automática e o layout em 320, 390 e 1366 pixels. O Step 23 permanece aberto.
+
+# Step 28 · Notificações sonoras e visuais
+
+Implementado. Alertas por categoria, volume, modo Não perturbe e avisos opcionais do sistema com a aba em segundo plano. Preferências por conta e navegador.
+
+# Step 29 · Chat avançado
+
+Implementado. Respostas com citação, emojis e anexos PNG, JPG, PDF e TXT de até 32 KB. O servidor valida a conversa ao citar e baixar. Os dados persistentes usam novas colunas opcionais na tabela de mensagens.
+
+# Step 30 · Agenda e calendário
+
+Implementado. Convites por contato ou canal geral, lembrete em até cinco minutos antes do início, deslocamento para a sala, cancelamento pelo organizador e exportação .ics. Os convites seguem a retenção do chat. Não há sincronização bidirecional com serviços externos.
+
+# Step 31 · Celulares e tablets
+
+Implementado. Controles de toque, botão Levantar, ajustes de área útil, formulários e painéis compactos em retrato e paisagem.
+
+Compilação e 25 testes aprovados. Duas sessões do Edge com servidor local e banco temporário validaram envio e download de TXT, resposta, agenda após recarregar, exportação, cancelamento e persistência do modo Não perturbe. Verificações de largura com toque emulado entre 320 e 1366 pixels. No Step 23, ainda aberto, validar os aparelhos físicos, o som, a entrega dos alertas do sistema e o uso prolongado.
+

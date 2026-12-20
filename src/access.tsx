@@ -1,5 +1,25 @@
 import React, { useEffect, useState } from "react";
-import { Building2, ArrowRight } from "lucide-react";
+import { ArrowRight } from "lucide-react";
+import { office } from "./art";
+
+export function Brand() {
+  return (
+    <div className="logo">
+      <svg aria-hidden="true" viewBox="0 0 32 32" width="34" fill="currentColor">
+        <path
+          fillRule="evenodd"
+          d="M3 2h19v3h4v4h2v5h-4v4h4v8h-4v4H3zM11 8v5h9V8zm0 11v5h10v-5z"
+        />
+      </svg>
+      <span>Bather</span>
+    </div>
+  );
+}
+
+function OfficePreview() {
+  const [src] = useState(() => office().toDataURL());
+  return <img className="office-preview" src={src} alt="" />;
+}
 export type Member = {
   name: string;
   email: string;
@@ -73,8 +93,10 @@ export function Access({
   return (
     <main className="access">
       <article>
-        <div className="company">
-          <Building2 /> Bather · MedSafe
+        <OfficePreview />
+        <div className="access-brand">
+          <Brand />
+          <span>MedSafe</span>
         </div>
         <h1>
           {!ready

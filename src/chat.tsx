@@ -2,9 +2,25 @@ import { useEffect, useRef, useState } from "react";
 import { Send } from "lucide-react";
 import { rooms } from "./map";
 import type { Options } from "./game";
-type Message = { author: string; name: string; body: string; sent: string };
+import { Agenda, CalendarEntry } from "./agenda";
+export type Message = {
+  id: string | number;
+  author: string;
+  name: string;
+  body: string;
+  sent: string;
+  extra?: {
+    cancelled?: boolean;
+    reply?: { name: string; body: string };
+    file?: string;
+    event?: { start: string; end: string; zone: number };
+  };
+};
 type Contact = { id: string; name: string };
 export type ChatEvent = {
+  cancelled?: number;
+  agenda?: Message[];
+  download?: { id: string | number; name: string; data: string };
   reset?: boolean;
   contacts?: Contact[];
   me?: string;
@@ -15,11 +31,15 @@ export type ChatEvent = {
   error?: string;
 };
 export function Chat({
+  agenda,
+  travel,
   general,
   options,
   open,
   count,
 }: {
+  agenda: boolean;
+  travel: (zone: number) => void;
   general: boolean;
   options: Options;
   open: boolean;
@@ -36,14 +56,70 @@ export function Chat({
   const list = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLInputElement>(null);
   const [pending, setPending] = useState("");
+  const [reply, quote] = useState<Message>();
+  const [file, attach] = useState<File>();
+  const [events, schedule] = useState<Message[]>([]);
+  const [created, refresh] = useState(0);
+  const reminded = useRef(new Set<Message["id"]>());
+  const requested = useRef<Message["id"] | null>(null);
+  useEffect(() => {
+    if (me) options.emit?.({ type: "chat", op: "agenda" });
+  }, [me, options, agenda]);
+  useEffect(() => {
+    const check = () => {
+      const now = Date.now();
+      for (const m of events) {
+        const start = Date.parse(m.extra!.event!.start);
+        if (
+          now >= start - 300000 &&
+          now < start &&
+          !reminded.current.has(m.id)
+        ) {
+          reminded.current.add(m.id);
+          options.notify?.("meetings", "Reunião em breve · " + m.body);
+        }
+      }
+      if (events.some((m) => Date.parse(m.extra!.event!.end) <= now))
+        schedule(events.filter((m) => Date.parse(m.extra!.event!.end) > now));
+    };
+    check();
+    const timer = setInterval(check, 15000);
+    return () => clearInterval(timer);
+  }, [events, options]);
   useEffect(
     () => count(Object.values(unread).reduce((a, b) => a + b, 0)),
     [unread, count],
   );
   useEffect(() => {
     options.chat = (e) => {
+      if (e.agenda) schedule(e.agenda);
+      if (e.cancelled) {
+        schedule((old) => old.filter((m) => m.id !== e.cancelled));
+        setMessages((old) =>
+          old.map((m) =>
+            m.id === e.cancelled ? { ...m, extra: { cancelled: true } } : m,
+          ),
+        );
+        options.notify?.(
+          "meetings",
+          "Uma reunião foi cancelada. Confira a agenda.",
+        );
+      }
+      if (
+        e.download &&
+        e.download.id === requested.current &&
+        e.key === key &&
+        open
+      ) {
+        requested.current = null;
+        const a = document.createElement("a");
+        a.download = e.download.name;
+        a.href = "data:application/octet-stream;base64," + e.download.data;
+        a.click();
+      }
       if (e.reset) {
         setMe("");
+        schedule([]);
         setRoom(null);
         setMessages([]);
         if (key === "room") choose(general ? "general" : "");
@@ -83,14 +159,27 @@ export function Chat({
       }
       const m = e.message;
       if (!m) return;
+      if (m.extra?.event) {
+        schedule((old) =>
+          [m, ...old.filter((x) => x.id !== m.id)].sort((a, b) =>
+            a.extra!.event!.start.localeCompare(b.extra!.event!.start),
+          ),
+        );
+        if (m.author === me) refresh((n) => n + 1);
+      }
       if (m.author === me && pending === k) {
         setPending("");
+        quote(undefined);
+        attach(undefined);
         if (input.current && key === k) input.current.value = "";
       }
       if (open && key === k) setMessages((old) => [...old, m].slice(-100));
-      else if (m.author !== me) {
+      if (m.author !== me && (!open || key !== k || document.hidden)) {
         setUnread((u) => ({ ...u, [k]: (u[k] || 0) + 1 }));
-        if (!open) options.message?.("Nova mensagem de " + m.name);
+        options.notify?.(
+          m.extra?.event ? "meetings" : "messages",
+          (m.extra?.event ? "Convite de " : "Nova mensagem de ") + m.name,
+        );
       }
     };
     return () => {
@@ -99,6 +188,9 @@ export function Chat({
   }, [options, open, key, me, pending]);
   useEffect(() => {
     setError("");
+    quote(undefined);
+    attach(undefined);
+    requested.current = null;
     setLoading(true);
     setMessages([]);
     if (!open || !me || !key) return;
@@ -107,11 +199,19 @@ export function Chat({
       120,
     );
     return () => clearTimeout(timer);
-  }, [open, key, me, options]);
+  }, [open, key, me, options, agenda]);
+  useEffect(() => {
+    const read = () => {
+      if (open && key && !document.hidden)
+        setUnread((u) => ({ ...u, [key]: 0 }));
+    };
+    document.addEventListener("visibilitychange", read);
+    return () => document.removeEventListener("visibilitychange", read);
+  }, [open, key]);
   useEffect(() => {
     if (list.current) list.current.scrollTop = list.current.scrollHeight;
   }, [messages, loading]);
-  if (!open) return null;
+  if (!open && !agenda) return null;
   if (!me) return <p>Aguardando conexão…</p>;
   const channels = [
     general
@@ -122,6 +222,30 @@ export function Chat({
       : [{ id: "room", name: "Sala · " + rooms[room][0] }]),
     ...contacts.map((c) => ({ ...c, name: "Privado · " + c.name })),
   ];
+  if (agenda)
+    return (
+      <Agenda
+        me={me}
+        cancel={(id) => options.emit?.({ type: "chat", op: "cancelEvent", id })}
+        key={created}
+        events={events}
+        channels={channels}
+        travel={travel}
+        busy={!!pending}
+        error={error}
+        send={(channel, body, event) => {
+          setError("");
+          setPending(channel);
+          options.emit?.({
+            type: "chat",
+            op: "send",
+            key: channel,
+            body,
+            event,
+          });
+        }}
+      />
+    );
   return (
     <div className="chat">
       <select
@@ -153,7 +277,7 @@ export function Chat({
             : messages.length === 0
               ? "Envie a primeira mensagem."
               : messages.map((m, i) => (
-                  <div key={i} className={m.author === me ? "own" : ""}>
+                  <div key={m.id ?? i} className={m.author === me ? "own" : ""}>
                     <small>
                       {m.author === me ? "Você" : m.name} ·{" "}
                       {new Date(m.sent).toLocaleString("pt-BR", {
@@ -163,20 +287,116 @@ export function Chat({
                         minute: "2-digit",
                       })}
                     </small>
+                    {m.extra?.reply && (
+                      <blockquote>
+                        {m.extra.reply.name} · {m.extra.reply.body}
+                      </blockquote>
+                    )}
                     {m.body}
+                    <CalendarEntry message={m} />
+                    {m.extra?.file && (
+                      <button
+                        onClick={() => {
+                          requested.current = m.id;
+                          options.emit?.({
+                            type: "chat",
+                            op: "download",
+                            key,
+                            id: m.id,
+                          });
+                        }}
+                      >
+                        Baixar {m.extra.file}
+                      </button>
+                    )}
+                    <button
+                      onClick={() => {
+                        quote(m);
+                        input.current?.focus();
+                      }}
+                    >
+                      Responder
+                    </button>
                   </div>
                 ))}
       </div>
       {error && <span role="alert">{error}</span>}
+      {reply && (
+        <button onClick={() => quote(undefined)}>
+          ✕ {reply.name} · {reply.body.slice(0, 50)}
+        </button>
+      )}
+      {file && <button onClick={() => attach(undefined)}>✕ {file.name}</button>}
+      {key && (
+        <div className="chat-tools">
+          {["👍", "❤️", "😂", "🎉", "👋"].map((v) => (
+            <button
+              key={v}
+              onClick={() => {
+                const el = input.current;
+                if (!el || el.value.length + v.length > 1000) return;
+                el.setRangeText(
+                  v,
+                  el.selectionStart ?? 0,
+                  el.selectionEnd ?? 0,
+                  "end",
+                );
+                el.focus();
+              }}
+            >
+              {v}
+            </button>
+          ))}
+          <label>
+            Anexar
+            <input
+              type="file"
+              accept=".png,.jpg,.jpeg,.txt,.pdf"
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                e.target.value = "";
+                if (!f) return;
+                if (!f.size || f.size > 32768) {
+                  setError("Use um arquivo de 1 byte a 32 KB.");
+                  return;
+                }
+                setError("");
+                attach(f);
+              }}
+            />
+          </label>
+          <small>PNG, JPG, PDF ou TXT · até 32 KB</small>
+        </div>
+      )}
       {key && (
         <form
           onSubmit={(e) => {
             e.preventDefault();
-            const body = input.current?.value.trim();
-            if (!body || pending || loading) return;
+            const body = input.current?.value.trim() ?? "";
+            if ((!body && !file) || pending || loading) return;
             setPending(key);
             setError("");
-            options.emit?.({ type: "chat", op: "send", body, key });
+            const send = (attachment?: object) =>
+              options.emit?.({
+                type: "chat",
+                op: "send",
+                body,
+                key,
+                reply: reply?.id,
+                file: attachment,
+              });
+            if (!file) return send();
+            const reader = new FileReader();
+            reader.onerror = () => {
+              setError("Falha ao ler anexo.");
+              setPending("");
+            };
+            reader.onload = () =>
+              send({
+                name: file.name,
+                data: String(reader.result).split(",")[1],
+              });
+            reader.readAsDataURL(file);
           }}
         >
           <input

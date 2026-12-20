@@ -249,9 +249,10 @@ export function VideoPanel({
           ))}
         </div>
       )}
-      <div ref={controls}>
+      <div ref={controls} className="video-controls">
         <button
           className="screen-toggle"
+          aria-pressed={!!call.display}
           disabled={choosing || (!call.display && (!connected || !!presenter))}
           onClick={share}
         >
@@ -264,6 +265,7 @@ export function VideoPanel({
         </button>
         <button
           className="camera"
+          aria-pressed={!!call.camera}
           disabled={busy || (!call.camera && !connected)}
           onClick={() => change("video", camera, !!call.camera)}
         >

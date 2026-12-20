@@ -5,6 +5,8 @@ import { Editor } from "./editor";
 import { Wardrobe } from "./wardrobe";
 import { defaultLook, validLook } from "./look";
 import { Chat } from "./chat";
+import { Alerts } from "./alerts";
+import { CalendarDays, Bell } from "lucide-react";
 import { MessageCircle } from "lucide-react";
 import React, { useEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
@@ -27,6 +29,15 @@ import {
   Settings2,
   LocateFixed,
   ArrowRight,
+  Activity,
+  Video,
+  Users,
+  UserPlus,
+  Wifi,
+  KeyRound,
+  Database,
+  LogOut,
+  MonitorOff,
 } from "lucide-react";
 import "@fontsource-variable/inter";
 import "./style.css";
@@ -34,9 +45,9 @@ import { start, type Options, type Peer, dot } from "./game";
 import { People } from "./people";
 import { Meeting, modes, type RoomInfo, type MeetingEvent } from "./meetings";
 import { Voice } from "./voice";
-import { rooms } from "./map";
+import { locationAt, rooms } from "./map";
 import { avatar } from "./art";
-import { Access, Invite, Network, api, type Member } from "./access";
+import { Access, Brand, Invite, Network, api, type Member } from "./access";
 const colors = [
   "#36d9ba",
   "#9784ff",
@@ -59,6 +70,7 @@ function App({ member }: { member: Member | null }) {
       [],
     );
   const [people, setPeople] = useState(false),
+    [manualState, setManualState] = useState("Disponível"),
     [selected, setSelected] = useState(""),
     [notice, setNotice] = useState("");
   const timer = useRef(0);
@@ -116,6 +128,10 @@ function App({ member }: { member: Member | null }) {
         setPanel("Entrada na sala");
       }
       if (event.pass) {
+        settings.current.notify?.(
+          "meetings",
+          "Você recebeu um convite para uma sala",
+        );
         setPass(event.pass);
         setPanel("Convite para sala");
       }
@@ -179,6 +195,9 @@ function App({ member }: { member: Member | null }) {
     else dialog.current?.close();
   }, [panel, look, tone, zoom, labels]);
   useEffect(() => {
+    dialog.current?.scrollTo(0, 0);
+  }, [panel]);
+  useEffect(() => {
     function change() {
       setFull(!!document.fullscreenElement);
     }
@@ -190,6 +209,30 @@ function App({ member }: { member: Member | null }) {
     setPanel("");
   };
   const zone = zones[room];
+  const previousRoom = useRef<{ zone: number; people: Peer[] } | undefined>(
+    undefined,
+  );
+  useEffect(() => {
+    const me = players.find((p) => p.uid === self);
+    const zone = me ? locationAt(me) : -1;
+    if (zone < 0 || zone >= 3) {
+      previousRoom.current = undefined;
+      return;
+    }
+    const people = players.filter(
+      (p) => p.uid !== self && locationAt(p) === zone,
+    );
+    const prior = previousRoom.current;
+    if (prior?.zone === zone) {
+      for (const p of people)
+        if (!prior.people.some((x) => x.uid === p.uid))
+          settings.current.notify?.("meetings", p.name + " entrou na sala");
+      for (const p of prior.people)
+        if (!people.some((x) => x.uid === p.uid))
+          settings.current.notify?.("meetings", p.name + " saiu da sala");
+    }
+    previousRoom.current = { zone, people };
+  }, [players, self]);
   const manage = (op: string, to?: string) =>
     settings.current.emit?.({ type: "room", op, to, zone: room });
   useEffect(() => {
@@ -199,15 +242,7 @@ function App({ member }: { member: Member | null }) {
   return (
     <>
       <header>
-        <div className="logo">
-          <svg viewBox="0 0 32 32" width="34" fill="currentColor">
-            <path
-              fillRule="evenodd"
-              d="M3 2h19v3h4v4h2v5h-4v4h4v8h-4v4H3zM11 8v5h9V8zm0 11v5h10v-5z"
-            />
-          </svg>
-          Bather
-        </div>
+        <Brand />
         <span className="divider" />
         <div className="company">
           <Building2 size={18} />
@@ -216,18 +251,26 @@ function App({ member }: { member: Member | null }) {
         <button
           className="status"
           title="Pessoas e disponibilidade"
+          aria-expanded={people}
           disabled={!member}
           onClick={() => setPeople(!people)}
         >
           <i style={{ background: dot(state) }} />
           {member ? online : "Modo local"}
+          {member && <ChevronDown />}
         </button>
         {member && (
           <button title="Chat" onClick={() => setPanel("Chat")}>
             <MessageCircle />
+            <span className="tool-label">Chat</span>
             {unread > 0 && <b aria-live="polite">{unread}</b>}
           </button>
         )}{" "}
+        {member && (
+          <button title="Agenda" onClick={() => setPanel("Agenda")}>
+            <CalendarDays />
+          </button>
+        )}
         {member && (
           <button title="Diagnóstico" onClick={() => setPanel("Desempenho")}>
             <Health options={settings.current} />
@@ -235,8 +278,10 @@ function App({ member }: { member: Member | null }) {
         )}
         <button title="Configurações" onClick={() => setPanel("Configurações")}>
           <Settings2 />
+          <span className="tool-label">Configurações</span>
         </button>
         <button
+          hidden={!document.fullscreenEnabled}
           title={full ? "Sair da tela cheia" : "Tela cheia"}
           onClick={() =>
             full
@@ -265,6 +310,11 @@ function App({ member }: { member: Member | null }) {
         )}
         {people && (
           <People
+            manualState={manualState}
+            chooseState={(value) => {
+              setManualState(value);
+              settings.current.emit?.({ type: "state", value });
+            }}
             options={settings.current}
             players={players}
             self={self}
@@ -305,7 +355,9 @@ function App({ member }: { member: Member | null }) {
         </div>
         {sit && (
           <aside>
-            <Armchair size={16} /> E para levantar
+            <button onClick={() => settings.current.toggleSeat?.()}>
+              <Armchair size={16} /> Levantar
+            </button>
           </aside>
         )}
       </main>
@@ -315,7 +367,7 @@ function App({ member }: { member: Member | null }) {
           title="Editar personagem"
           onClick={() => setPanel("Meu personagem")}
         >
-          <img src={portrait} />
+          <img src={portrait} alt="" />
           <span>
             {name}
             <small style={{ color: dot(state) }}>
@@ -325,7 +377,7 @@ function App({ member }: { member: Member | null }) {
           </span>
           <ChevronDown size={15} />
         </button>
-        <div className="dock">
+        <nav className="dock" aria-label="Escritório">
           <button
             className="current"
             title="Ir para um ambiente"
@@ -343,8 +395,8 @@ function App({ member }: { member: Member | null }) {
             <Keyboard />
             <span>Controles</span>
           </button>
-        </div>
-        <div className="zoom">
+        </nav>
+        <div className="zoom" role="group" aria-label="Zoom do mapa">
           <button
             title="Diminuir zoom"
             disabled={zoom <= 100}
@@ -365,6 +417,7 @@ function App({ member }: { member: Member | null }) {
         </div>
       </footer>
       <dialog
+        aria-labelledby="panel-title"
         className={
           panel === "Editar ambientes" || panel === "Equipe" ? "wide" : ""
         }
@@ -375,14 +428,23 @@ function App({ member }: { member: Member | null }) {
         }}
       >
         <article>
-          <h2>
+          <h2 id="panel-title">
             {panel}
             <button title="Fechar" onClick={() => setPanel("")}>
               <X />
             </button>
           </h2>
           {member && (
+            <Alerts
+              options={settings.current}
+              account={member.email}
+              open={panel === "Notificações"}
+            />
+          )}
+          {member && (
             <Chat
+              agenda={panel === "Agenda"}
+              travel={travel}
               general={member.general}
               options={settings.current}
               open={panel === "Chat"}
@@ -467,14 +529,20 @@ function App({ member }: { member: Member | null }) {
                 <MousePointer2 /> Clique no piso para caminhar
               </p>
               <p>
-                <Armchair /> Clique na cadeira para sentar. Use E para levantar
-                ou sentar de novo.
+                <Armchair /> Toque na cadeira para sentar. Use Levantar ou
+                pressione E.
               </p>
               <p>
                 <Map /> Ambientes traça uma rota até a sala.
               </p>
               <p>
                 <UserRound /> Clique no avatar para editar seu perfil.
+              </p>
+              <p>
+                <UserRound />
+                {member
+                  ? "Selecione um colega no mapa ou em Pessoas e escolha uma reação. Só vocês dois veem o gesto."
+                  : "Pressione G para acenar na demonstração."}
               </p>
             </>
           )}
@@ -487,16 +555,33 @@ function App({ member }: { member: Member | null }) {
             />
           )}
           {panel === "Configurações" && (
-            <>
+            <div className="preferences">
+              <h3>Preferências</h3>
+              {member && (
+                <button
+                  className="row"
+                  onClick={() => setPanel("Notificações")}
+                >
+                  <Bell />
+                  Notificações
+                  <ArrowRight />
+                </button>
+              )}
               <button className="row" onClick={() => setPanel("Áudio e vídeo")}>
+                <Video />
                 Testar áudio e vídeo
                 <ArrowRight />
               </button>
               <button className="row" onClick={() => setPanel("Desempenho")}>
+                <Activity />
                 Desempenho e diagnóstico
                 <ArrowRight />
               </button>
-              <button className="row" onClick={() => setLabels(!labels)}>
+              <button
+                className="row"
+                aria-pressed={labels}
+                onClick={() => setLabels(!labels)}
+              >
                 <Tag />
                 Nomes dos ambientes <b>{labels ? "Visíveis" : "Ocultos"}</b>
               </button>
@@ -508,6 +593,19 @@ function App({ member }: { member: Member | null }) {
                 Meu personagem
                 <ArrowRight />
               </button>
+              {member && (
+                <button
+                  className="row"
+                  onClick={() => setPanel("Senha e acessos")}
+                >
+                  <KeyRound />
+                  Senha e acessos
+                  <ArrowRight />
+                </button>
+              )}
+              {(member?.admin || member?.role === "Gestor") && (
+                <h3>Administração</h3>
+              )}
               {member?.admin && (
                 <button
                   className="row edit-office"
@@ -520,18 +618,12 @@ function App({ member }: { member: Member | null }) {
               )}
               {member && (
                 <>
-                  <button
-                    className="row"
-                    onClick={() => setPanel("Senha e acessos")}
-                  >
-                    Senha e acessos
-                    <ArrowRight />
-                  </button>
                   {(member.admin || member.role === "Gestor") && (
                     <button
                       className="row team-entry"
                       onClick={() => setPanel("Equipe")}
                     >
+                      <Users />
                       Equipe
                       <ArrowRight />
                     </button>
@@ -541,6 +633,7 @@ function App({ member }: { member: Member | null }) {
                       className="row backup-entry"
                       onClick={() => setPanel("Backups")}
                     >
+                      <Database />
                       Backups
                       <ArrowRight />
                     </button>
@@ -552,6 +645,7 @@ function App({ member }: { member: Member | null }) {
                   className="row"
                   onClick={() => setPanel("Acesso em rede")}
                 >
+                  <Wifi />
                   Acesso em rede
                   <ArrowRight />
                 </button>
@@ -561,19 +655,26 @@ function App({ member }: { member: Member | null }) {
                   className="row"
                   onClick={() => setPanel("Convidar colaborador")}
                 >
+                  <UserPlus />
                   Convidar colaborador
                   <ArrowRight />
                 </button>
               )}
               {member && (
                 <>
+                  <h3>Sessões</h3>
                   <p>
                     {member.email} · {member.department}
                   </p>
                   <button className="row" onClick={() => exit()}>
+                    <LogOut />
                     Sair da conta
                   </button>
-                  <button className="row" onClick={() => exit(true)}>
+                  <button
+                    className="row end-sessions"
+                    onClick={() => exit(true)}
+                  >
+                    <MonitorOff />
                     Encerrar todas as sessões
                   </button>
                 </>
@@ -586,7 +687,7 @@ function App({ member }: { member: Member | null }) {
                     : member.role
                   : "Demonstração individual"}
               </p>
-            </>
+            </div>
           )}
           {panel === "Convidar colaborador" && <Invite />}
           {panel === "Acesso em rede" && <Network />}

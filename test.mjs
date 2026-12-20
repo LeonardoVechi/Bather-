@@ -84,6 +84,19 @@ test("ausência automática em cinco minutos preserva estados manuais", () => {
     assert.equal(presence(manual, 400001, 400001), manual);
   }
 });
+test("chamadas atualizam a disponibilidade sem sobrescrever a escolha manual", () => {
+  const room = { meeting: true };
+  const nearby = {};
+  assert.equal(presence("Disponível", 0, 1, nearby), "Ocupado");
+  assert.equal(presence("Disponível", 0, 400000, room), "Em reunião");
+  assert.equal(presence("Disponível", 0, 400000, nearby), "Ocupado");
+  assert.equal(presence("Disponível", 0, 400001, null), "Ausente");
+  assert.equal(presence("Disponível", 400001, 400002, null), "Disponível");
+  for (const manual of ["Ausente", "Ocupado", "Em reunião"]) {
+    for (const call of [room, nearby, null])
+      assert.equal(presence(manual, 0, 400000, call), manual);
+  }
+});
 test("servidor limita velocidade, ignora identidade enviada e barra teleporte", () => {
   const p = { x: 24, y: 16, next: 0, name: "Ana" };
   assert.equal(move(p, { x: 2, y: 2 }, 10), false);

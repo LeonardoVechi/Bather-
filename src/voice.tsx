@@ -622,6 +622,8 @@ export function Voice({
       if (m.event === "presentation" && a?.group?.id === m.id)
         void a.granted(m.granted);
       if (m.event === "incoming" || m.event === "outgoing") setInvite(m);
+      if (m.event === "incoming")
+        options.notify?.("calls", m.name + " convidou você para conversar");
       if (m.event === "cancel" || m.event === "error") {
         setInvite(undefined);
         if (!a?.group) reset();
@@ -643,6 +645,13 @@ export function Voice({
         void a.start(m);
       }
       if (m.event === "members" && a?.group?.id === m.id) {
+        const before = a.group.members;
+        for (const person of m.members)
+          if (!before.some((p) => p.uid === person.uid))
+            options.notify?.("meetings", person.name + " entrou na chamada");
+        for (const person of before)
+          if (!m.members.some((p) => p.uid === person.uid))
+            options.notify?.("meetings", person.name + " saiu da chamada");
         if (m.members.length > a.group.members.length) setInvite(undefined);
         a.update(m.members);
         setMembers(m.members);
@@ -767,7 +776,9 @@ export function Voice({
             />
           )}
           <div className="listeners">
-            <b>{connected ? "Em conversa" : "Conectando…"}</b>
+            <b>
+              {connected ? "Em conversa" : "Conectando…"} · {members.length}
+            </b>
             {members.map((m) => (
               <span
                 key={m.uid}
@@ -780,7 +791,7 @@ export function Voice({
               </span>
             ))}
           </div>
-          <div>
+          <div className="audio-controls">
             <button
               className="mute-control"
               title="Alt + M"
@@ -797,15 +808,18 @@ export function Voice({
               {muted ? <MicOff /> : <Mic />}
               {muted ? "Ativar mic" : "Silenciar"}
             </button>
-            <Volume2 size={16} />
-            <input
-              aria-label="Volume da conversa"
-              type="range"
-              min="0"
-              max="100"
-              value={volume}
-              onChange={(e) => setVolume(+e.target.value)}
-            />
+            <label className="call-volume">
+              <Volume2 size={16} />
+              <input
+                aria-label="Volume da conversa"
+                type="range"
+                min="0"
+                max="100"
+                value={volume}
+                onChange={(e) => setVolume(+e.target.value)}
+              />
+              <output>{volume}%</output>
+            </label>
             <button
               className="hang"
               onClick={() => {

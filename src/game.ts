@@ -1,6 +1,13 @@
 import Phaser from "phaser";
 import { applyLayout, layout, type Layout } from "./layout";
-import { office, avatar } from "./art";
+import { office, avatar, type Pose } from "./art";
+const gestures: Record<string, Pose[]> = {
+  "👋": ["raise", "wave"],
+  "👏": ["clap", "open"],
+  "👍": ["like", "like", "like", "raise"],
+  "❤️": ["heart", "heart", "heart", "open"],
+  "🎉": ["cheer", "cheer", "open"],
+};
 import { type Point, rooms, id, free, path, seats, locationAt } from "./map";
 export const states = ["Disponível", "Ausente", "Ocupado", "Em reunião"];
 export const dot = (state: string) =>
@@ -25,6 +32,7 @@ export type Metrics = {
   calls: string;
 };
 export type Options = {
+  toggleSeat?: () => void;
   metrics: Metrics;
   limit: number;
   resume?: (id: string) => void;
@@ -40,6 +48,7 @@ export type Options = {
   offline?: (people: Pick<Peer, "name" | "tone" | "look">[]) => void;
   select?: (uid: string) => void;
   message?: (msg: string) => void;
+  notify?: (topic: import("./alerts").Topic, text: string) => void;
   emit?: (msg: object) => void;
   action?: { uid: string; walk: boolean };
   zoom: number;
@@ -61,15 +70,16 @@ export function start(
     t = 1,
     dir = 0,
     sit = false,
-    skin = "",
-    last = "",
     camX = 392,
     camY = 264;
   const keys = new Set<string>();
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  const reactions = new Map<string, { emoji: string; start: number }>();
   let focus = "",
     until = 0,
     lastInput = -Infinity,
-    manual = "Disponível";
+    manual = "Disponível",
+    note = "";
   const encoder = new TextEncoder();
   const stats = opt.metrics;
   let appliedRate = 0,
@@ -89,6 +99,8 @@ export function start(
   opt.emit = (msg: object) => {
     if ("type" in msg && msg.type === "state" && "value" in msg)
       manual = String(msg.value);
+    if ("type" in msg && msg.type === "note" && "value" in msg)
+      note = String(msg.value).trim();
     transmit(msg);
   };
   function activity() {
@@ -172,14 +184,24 @@ export function start(
       if (data.chat) opt.chat?.(data.chat);
       if (data.voice) opt.voice?.(data.voice);
       if (data.offline) opt.offline?.(data.offline);
-      if (data.reaction)
-        opt.message?.(data.from + "  " + data.reaction + "  →  " + data.to);
+      if (data.reaction) {
+        if (data.fromUid && Object.hasOwn(gestures, data.reaction))
+          reactions.set(data.fromUid, {
+            emoji: data.reaction,
+            start: performance.now(),
+          });
+        opt.notify?.(
+          "messages",
+          data.from + "  " + data.reaction + "  →  " + data.to,
+        );
+      }
       if (data.self) {
         keys.clear();
         if (!ready) {
           if (attempt) opt.message?.("Conexão restabelecida.");
           attempt = 0;
           opt.emit?.({ type: "state", value: manual });
+          if (note) transmit({ type: "note", value: note });
           if (data.resume) opt.resume?.(data.resume);
         }
         const p: Peer = data.self;
@@ -267,18 +289,23 @@ export function start(
     )
       return;
     const k = key(e);
+    if (!status && k === "g" && !e.repeat)
+      reactions.set(uid, { emoji: "👋", start: performance.now() });
     if (Object.hasOwn(directions, k)) {
       focus = "";
       keys.add(k);
       route = [];
       e.preventDefault();
     }
-    if (k === "e" && !e.repeat && t === 1 && seats.has(id(pos))) {
+    if (k === "e" && !e.repeat) opt.toggleSeat?.();
+  }
+  opt.toggleSeat = () => {
+    if (ready && !opt.paused && t === 1 && seats.has(id(pos))) {
       sit = !sit;
       send(pos, sit);
       onMove(locationAt(pos), sit);
     }
-  }
+  };
   const up = (e: KeyboardEvent) => keys.delete(key(e)),
     blur = () => keys.clear();
   window.addEventListener("keydown", down);
@@ -292,6 +319,43 @@ export function start(
     mapVersion = -1;
     player!: Phaser.GameObjects.Image;
     trail!: Phaser.GameObjects.Graphics;
+    animateAvatar(
+      image: Phaser.GameObjects.Image,
+      label: HTMLElement,
+      key: string,
+      tone: string,
+      look: string,
+      direction: number,
+      gait: number,
+      now: number,
+    ) {
+      const reaction = reactions.get(key);
+      const emoji = reaction?.emoji ?? "";
+      if (label.dataset.reaction !== emoji) label.dataset.reaction = emoji;
+      let pose: Pose = "rest";
+      if (gait === 0 || gait === 3) {
+        if (reaction) {
+          const frames = gestures[emoji];
+          const index = reduced.matches
+            ? 0
+            : Math.floor((now - reaction.start) / 180);
+          pose = frames[index % frames.length];
+          direction = 0;
+        } else if (!reduced.matches) {
+          const phase = (now + (key.charCodeAt(0) || 0) * 137) % 4200;
+          if (phase < 135 && direction !== 3) pose = "blink";
+          else if (phase > 2800 && phase < 3660) pose = "inhale";
+        }
+      }
+      const texture = tone + look + direction + gait + pose;
+      if (image.texture.key === texture) return;
+      if (!this.textures.exists(texture))
+        this.textures.addCanvas(
+          texture,
+          avatar(tone, direction, gait % 3, gait === 3, look, pose),
+        );
+      image.setTexture(texture);
+    }
     create() {
       this.background = office();
       this.mapVersion = layout.version;
@@ -421,21 +485,18 @@ export function start(
           16,
           16,
         );
-      if (skin !== opt.tone + opt.look) {
-        skin = opt.tone + opt.look;
-        for (let i = 0; i < 4; i++)
-          for (let j = 0; j < 4; j++)
-            if (!this.textures.exists(skin + i + j))
-              this.textures.addCanvas(
-                skin + i + j,
-                avatar(opt.tone, i, j % 3, j === 3, opt.look),
-              );
-      }
-      const frame = skin + dir + (sit ? 3 : step);
-      if (frame !== last) {
-        last = frame;
-        this.player.setTexture(frame);
-      }
+      for (const [key, reaction] of reactions)
+        if (now - reaction.start >= 1800) reactions.delete(key);
+      this.animateAvatar(
+        this.player,
+        name,
+        uid,
+        opt.tone,
+        opt.look,
+        dir,
+        sit ? 3 : step,
+        now,
+      );
       this.player.setPosition(x, y + 7).setScale(1.48);
       const place = (el: HTMLElement, a: number, b: number) => {
         el.style.left = w / 2 + (a - camX) * zoom + "px";
@@ -486,14 +547,17 @@ export function start(
           : distance > 1
             ? 1 + (Math.floor(time / 125) % 2)
             : 0;
-        const texture = p.tone + p.look + p.dir + gait;
-        if (!this.textures.exists(texture))
-          this.textures.addCanvas(
-            texture,
-            avatar(p.tone, p.dir, gait % 3, p.sit, p.look),
-          );
         const overlap = Math.abs(ax - x) < 15 && Math.abs(ay - y - 7) < 20;
-        if (a.image.texture.key !== texture) a.image.setTexture(texture);
+        this.animateAvatar(
+          a.image,
+          a.label,
+          p.uid,
+          p.tone,
+          p.look,
+          p.dir,
+          gait,
+          now,
+        );
         a.image
           .setDepth(ay - 7)
           .setPosition(ax, ay)
@@ -550,6 +614,8 @@ export function start(
   });
   return () => {
     disposed = true;
+    delete name.dataset.reaction;
+    delete opt.toggleSeat;
     clearInterval(beat);
     window.removeEventListener("online", connect);
     document.removeEventListener("visibilitychange", visibility);

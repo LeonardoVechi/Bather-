@@ -23,8 +23,10 @@ export function move(p, q, now) {
   p.sit = seats.has(id(p)) && q.sit === true;
   return true;
 }
-export function presence(manual, last, now) {
-  return manual === "Disponível" && now - last >= 300000 ? "Ausente" : manual;
+export function presence(manual, last, now, call = null) {
+  if (manual !== "Disponível") return manual;
+  if (call) return call.meeting ? "Em reunião" : "Ocupado";
+  return now - last >= 300000 ? "Ausente" : "Disponível";
 }
 export function attachOffice(server, session, directory, db) {
   const hub = new WebSocketServer({ noServer: true, maxPayload: 65536 });
@@ -132,7 +134,12 @@ export function attachOffice(server, session, directory, db) {
       active = performance.now(),
       lastReaction = -Infinity;
     ws.activity = (now) => {
-      const state = presence(manual, active, now);
+      const state = presence(
+        manual,
+        active,
+        now,
+        ws.audioReady ? ws.voice : null,
+      );
       if (p.state !== state) {
         p.state = state;
         dirty = true;
@@ -224,7 +231,11 @@ export function attachOffice(server, session, directory, db) {
       }
       if (q?.type === "ping" && Number.isFinite(q.at))
         return ws.send(JSON.stringify({ pong: q.at }));
-      if (raw.length > 16384 && !(q?.type === "voice" && q.op === "signal"))
+      if (
+        raw.length > 16384 &&
+        !(q?.type === "voice" && q.op === "signal") &&
+        !(q?.type === "chat" && q.op === "send" && q.file)
+      )
         return ws.close(4002);
       if (q?.type === "layout") return editor.save(ws, q.layout);
       if (q?.type === "chat") {
@@ -261,6 +272,7 @@ export function attachOffice(server, session, directory, db) {
         lastReaction = now;
         const msg = JSON.stringify({
           reaction: q.value,
+          fromUid: p.uid,
           from: p.name,
           to: dest.player.name,
         });

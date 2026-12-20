@@ -27,6 +27,8 @@ export async function openAuth(folder) {
  ALTER TABLE members ADD COLUMN IF NOT EXISTS chatid uuid UNIQUE DEFAULT gen_random_uuid();
  CREATE TABLE IF NOT EXISTS messages(id serial PRIMARY KEY, channel text NOT NULL, author uuid NOT NULL, name text NOT NULL, body text NOT NULL, sent timestamptz DEFAULT now());
  CREATE INDEX IF NOT EXISTS message_history ON messages(channel,id);
+ ALTER TABLE messages ADD COLUMN IF NOT EXISTS extra jsonb;
+ ALTER TABLE messages ADD COLUMN IF NOT EXISTS attachment text;
  CREATE TABLE IF NOT EXISTS invites(email text PRIMARY KEY, code text UNIQUE NOT NULL, expires timestamptz NOT NULL);
  CREATE TABLE IF NOT EXISTS sessions(key text PRIMARY KEY, email text REFERENCES members(email), expires timestamptz NOT NULL);`);
   const one = async (sql, args = []) => (await db.query(sql, args)).rows[0];
