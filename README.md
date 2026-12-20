@@ -1,0 +1,113 @@
+# Bather
+
+**Escritório virtual da MedSafe em pixel art, acessível pelo navegador.** Cada pessoa controla um personagem, vê quem está online e pode se aproximar de um colega para conversar ou entrar em uma sala de reunião.
+
+![Escritório do Bather em modo local com estações de trabalho, salas, café e recepção](docs/escritorio.png)
+
+**Versão 0.6.3** · Em validação para piloto interno · [Instalação](#instalação) · [Testes](#testes) · [Documentação](#documentação)
+
+## Funcionalidades
+
+- **Escritório compartilhado** com sete ambientes, movimentação por teclado ou clique, presença em tempo real e personagens personalizáveis.
+- **Chamadas por proximidade** com convite, áudio, vídeo, compartilhamento de tela e volume individual.
+- **Salas de reunião** com convites, pedidos de entrada e controle de acesso pelo organizador.
+- **Chat** geral, privado e por sala. O servidor guarda o histórico geral e privado. A conversa da sala é apagada quando o último participante sai.
+- **Editor de ambientes** para mover móveis, escolher acabamentos e renomear espaços.
+- **Administração** de contas, departamentos, permissões, sessões, auditoria e backups criptografados.
+
+## Instalação
+
+Use **Node.js 24.15 ou superior**, npm e um navegador como Chrome ou Edge. Confira as versões instaladas com `node --version` e `npm --version`.
+
+Depois de clonar o repositório, abra um terminal na pasta que contém `package.json` e execute os comandos abaixo.
+
+```bash
+npm ci
+npm run dev
+```
+
+Abra [http://127.0.0.1:5186](http://127.0.0.1:5186) e mantenha o terminal aberto. Use `Ctrl + C` para encerrar o servidor. Se a porta estiver ocupada, confira se outra instância do Bather já está em execução.
+
+### Primeiro acesso
+
+1. Copie o código de administrador exibido no terminal do servidor.
+2. Informe o código, seu nome, e-mail e uma senha de 12 a 128 caracteres.
+3. Abra **Configurações → Equipe** para convidar colaboradores e definir departamentos.
+
+O código inicial muda a cada reinício até a criação da primeira conta. Depois disso, use seu e-mail e senha para entrar.
+
+### Testar com duas contas no mesmo computador
+
+1. Na conta administrativa, gere um convite para outro e-mail.
+2. Abra o mesmo endereço em uma janela anônima e selecione **Tenho um convite**.
+3. Cadastre a segunda conta com o e-mail convidado e o código gerado.
+4. Aproxime os personagens, selecione **Conversar com** e aceite o convite na outra janela. Use fones para evitar eco.
+
+Abrir a mesma conta em duas abas transfere o controle para a mais recente.
+
+## Controles
+
+| Ação | Controle |
+| --- | --- |
+| Andar | `WASD` ou setas |
+| Caminhar até um ponto | Clique no piso |
+| Ir até uma sala | Menu **Ambientes** |
+| Sentar ou levantar | Clique na cadeira ou use `E` sobre ela |
+| Personalizar o personagem | Clique no retrato no rodapé |
+| Silenciar ou ativar o microfone | `Alt + M` durante a chamada |
+| Conferir FPS e latência | **Configurações → Desempenho e diagnóstico** |
+
+## Modos de uso
+
+| Modo | Como acessar | Recursos |
+| --- | --- | --- |
+| Demonstração offline | Execute `npm run build` e abra `dist/index.html` diretamente | Exploração individual do mapa, sem contas ou multiplayer |
+| Servidor local | Execute `npm run dev` e abra o endereço local | Contas, dados persistentes e múltiplas sessões |
+| Wi-Fi da empresa | Ative **Acesso em rede** no servidor | Escritório compartilhado por HTTPS na rede local |
+
+### Acesso por outros computadores
+
+No computador anfitrião, execute `npm run build` antes de iniciar `npm run dev`. Repita a compilação após alterar o aplicativo para atualizar a versão servida pela rede. No Windows, a geração do certificado usa o OpenSSL incluído no Git para Windows.
+
+Entre como administrador em `127.0.0.1`, abra **Configurações → Acesso em rede** e ative o compartilhamento. Envie aos colaboradores o endereço HTTPS exibido pelo Bather. O serviço usa a porta `8443` e restringe conexões à sub-rede Wi-Fi detectada.
+
+> O certificado local é autoassinado. Valide a impressão digital com a TI antes de confiar nele. Mantenha a porta de desenvolvimento `5186` restrita ao computador anfitrião. A versão atual ainda não foi validada para exposição pública na internet.
+
+## Tecnologias e estrutura
+
+| Componente | Tecnologias | Código |
+| --- | --- | --- |
+| Interface e controles | React, TypeScript, Lucide | [src/main.tsx](src/main.tsx) |
+| Mapa e personagens | Phaser, Canvas | [src/game.ts](src/game.ts), [src/art.ts](src/art.ts) |
+| Presença e sincronização | Node.js, WebSocket | [server/office.mjs](server/office.mjs) |
+| Contas e persistência | PGlite, Argon2id | [server/auth.mjs](server/auth.mjs) |
+| Áudio e vídeo | WebRTC, LiveKit opcional | [src/voice.tsx](src/voice.tsx), [server/voice.mjs](server/voice.mjs) |
+| Compilação e servidor local | Vite | [vite.config.js](vite.config.js) |
+
+Por padrão, as chamadas usam WebRTC direto entre os participantes. Para usar um servidor LiveKit existente, defina `LIVEKIT_URL`, `LIVEKIT_API_KEY` e `LIVEKIT_API_SECRET` no ambiente do processo servidor antes de iniciá-lo. Mantenha as credenciais fora do repositório.
+
+## Dados e recuperação
+
+No Windows, os dados ficam em `%LOCALAPPDATA%\Bather`. A pasta `pg` contém o banco ativo e `backups` contém as cópias. O servidor gera uma cópia diária enquanto estiver ligado. O administrador local também pode criar, verificar e exportar cópias em **Configurações → Backups**.
+
+> **Guarde a chave `backup.key` separadamente das cópias exportadas.** Sem a chave correspondente, não será possível restaurar os dados. Não publique chaves, bancos, backups ou códigos de acesso no GitHub.
+
+O comando `npm run restore -- "caminho/arquivo.bkp"` cria um banco em uma nova pasta. Consulte o [guia de restauração](FASE1.md#restaurar-sem-sobrescrever-o-banco-ativo) antes de trocar o banco ativo.
+
+## Testes
+
+| Comando | O que verifica |
+| --- | --- |
+| `npm test` | Contas, permissões, salas, chat, chamadas, mapa e recuperação |
+| `npm run build` | Tipos TypeScript e geração de `dist/index.html` |
+| `npm run test:lan` | HTTPS e WebSocket seguro na rede local. Execute após a compilação |
+| `npm run test:load` | Presença, chat, movimentação, lotação e reconexão com clientes simulados |
+
+O teste de carga local chegou a **30 conexões WebSocket simultâneas**. Ele não inclui 30 câmeras ou microfones. Ainda faltam a validação em computadores físicos, uma sessão de oito horas e uma chamada com servidor LiveKit ativo.
+
+## Documentação
+
+- [Arquitetura e decisões técnicas](ARCHITECTURE.md)
+- [Administração, permissões e recuperação de dados](FASE1.md)
+- [Desempenho, resultados dos testes e roteiro do piloto](FASE2.md)
+- [Histórico de desenvolvimento](PROGRESS.md)
